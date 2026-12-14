@@ -296,6 +296,22 @@ def char_to_key(c: str) -> tuple[int, int] | None:
     return None
 
 
+class QuietPeriod:
+    """Tells when the phone has finished setting up. After its first subscription Android reads the
+    report map again and subscribes to the other reports, up to 0.7 s apart, and may ignore
+    reports until that is done. Any GATT request restarts the wait."""
+
+    def __init__(self, seconds: float = 1.5) -> None:
+        self.seconds = seconds
+        self._last: float | None = None
+
+    def touch(self, now: float) -> None:
+        self._last = now
+
+    def over(self, now: float) -> bool:
+        return self._last is not None and now - self._last >= self.seconds
+
+
 class TouchpadTranslator:
     """Turns an absolute touchpad (the Type Cover's) into relative mouse motion, two-finger
     scrolling and tap-to-click.

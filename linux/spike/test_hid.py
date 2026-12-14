@@ -200,3 +200,13 @@ def test_char_to_key_matches_core():
     assert hid.char_to_key(")") == (0x27, hid.MOD_LEFT_SHIFT)
     assert hid.char_to_key("?") == (0x38, hid.MOD_LEFT_SHIFT)
     assert hid.char_to_key("é") is None
+
+
+def test_quiet_period_restarts_on_every_request():
+    quiet = hid.QuietPeriod(1.5)
+    assert not quiet.over(100.0)  # nothing has happened yet
+    quiet.touch(100.0)
+    assert not quiet.over(101.4)
+    quiet.touch(101.4)
+    assert not quiet.over(102.0)
+    assert quiet.over(102.9)

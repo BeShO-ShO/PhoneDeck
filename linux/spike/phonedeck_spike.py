@@ -61,8 +61,17 @@ APPEARANCE_KEYBOARD = 0x03C1
 _started = time.monotonic()
 
 
+# Restarted by every GATT request from the phone; see hid.QuietPeriod.
+_setup = hid.QuietPeriod()
+
+
 def log(message: str) -> None:
-    print(f"[{time.monotonic() - _started:8.3f}] {message}", flush=True)
+    try:
+        print(f"[{time.monotonic() - _started:8.3f}] {message}", flush=True)
+    except BrokenPipeError:
+        # Ctrl+C also stops a `| tee` reading this. Losing the log must not stop the cleanup that
+        # releases held keys, so drop all further output instead of raising.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 
 
 def uuid16(value: int) -> str:
@@ -166,6 +175,7 @@ class Characteristic(dbus.service.Object):
 
     @dbus.service.method(GATT_CHRC_IFACE, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
+        _setup.touch(time.monotonic())
         offset = int(options.get("offset", 0))
         if offset == 0:
             log(f"[read] {self.name}")
@@ -173,6 +183,7 @@ class Characteristic(dbus.service.Object):
 
     @dbus.service.method(GATT_CHRC_IFACE, in_signature="aya{sv}")
     def WriteValue(self, value, options):
+        _setup.touch(time.monotonic())
         data = bytes(value)
         if self.on_write:
             self.on_write(data)
@@ -184,6 +195,7 @@ class Characteristic(dbus.service.Object):
         if self.notifying:
             return
         self.notifying = True
+        _setup.touch(time.monotonic())
         log(f"[subs] phone subscribed to {self.name}")
         if self.on_notify_change:
             self.on_notify_change(True)
@@ -230,6 +242,7 @@ class Descriptor(dbus.service.Object):
 
     @dbus.service.method(GATT_DESC_IFACE, in_signature="a{sv}", out_signature="ay")
     def ReadValue(self, options):
+        _setup.touch(time.monotonic())
         return to_dbus_bytes(self.value[int(options.get("offset", 0)):])
 
 
@@ -779,22 +792,32 @@ def main() -> int:
         if started["done"]:
             return
         started["done"] = True
-        if args.command == "mouse-test":
-            GLib.timeout_add(1000, start_mouse_test)
-        elif args.command == "type":
-            threading.Thread(target=confirm_and_type, daemon=True).start()
+        if args.command in ("mouse-test", "type"):
+            GLib.timeout_add(100, start_when_set_up)
 
     peripheral.keyboard.on_notify_change = on_ready
     peripheral.mouse.on_notify_change = on_ready
 
-    def start_mouse_test() -> bool:
+    def start_when_set_up() -> bool:
+        if not peripheral.ready:
+            started["done"] = False  # it left during setup: start over when it comes back
+            return False
+        if not _setup.over(time.monotonic()):
+            return True
+        log("[test] the phone has finished setting up")
+        if args.command == "mouse-test":
+            start_mouse_test()
+        else:
+            threading.Thread(target=confirm_and_type, daemon=True).start()
+        return False
+
+    def start_mouse_test() -> None:
         log("[test] moving the phone's pointer in a square, four times")
         for _ in range(4):
             for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1)):
                 for _ in range(20):
                     sender.move(dx * 10, dy * 10)
                     sender.outbox.extend((peripheral.mouse, r) for r in sender.mouse.drain())
-        return False
 
     def confirm_and_type() -> None:
         # CLAUDE.md: never send keys unless a text field on the phone has focus, because
@@ -805,6 +828,9 @@ def main() -> int:
             return
 
         def send() -> bool:
+            if not peripheral.keyboard.notifying:
+                log("[test] the phone is no longer subscribed to the keyboard: nothing sent")
+                return False
             for c in args.text:
                 mapped = hid.char_to_key(c)
                 if mapped is None:

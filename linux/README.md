@@ -65,9 +65,10 @@ sudo dnf install bluez python3-dbus python3-gobject python3-evdev
 linux/spike/check-adapter.sh
 ```
 
-Every line should say `[ok]`, apart from the input-devices warning, which only means the spike
-needs `sudo`. If `btmgmt` needs root, run `sudo btmgmt info` and check that **supported
-settings** include `le` and `advertising`.
+Every line should say `[ok]`, apart from the input-devices warning. The spike needs no `sudo` when
+the last line says `this user can read input devices` (for example, if you are in the `input`
+group). Otherwise put `sudo` before the command in step 8. If `btmgmt` needs root, run
+`sudo btmgmt info` and check that **supported settings** include `le` and `advertising`.
 
 ### 4. Prepare the phone
 
@@ -78,7 +79,7 @@ and the other way round. See [Dual boot](#dual-boot-and-pairing) below.
 ### 5. Pair and watch
 
 ```bash
-sudo python3 linux/spike/phonedeck_spike.py serve 2>&1 | tee ~/phonedeck-spike.log
+python3 linux/spike/phonedeck_spike.py serve 2>&1 | tee -i ~/phonedeck-spike.log
 ```
 
 Within 3 minutes, pair from the phone's Bluetooth settings (the PC shows with a keyboard icon).
@@ -91,12 +92,13 @@ Good signs in the log:
 
 On the phone, in the PC's Bluetooth details, leave only **Input device** on.
 
-Stop it with Ctrl+C. Keep the log outside the repository: it contains Bluetooth addresses.
+Stop it with Ctrl+C. `tee -i` keeps the log running through the Ctrl+C, so it includes the
+clean-up. Keep the log outside the repository: it contains Bluetooth addresses.
 
 ### 6. Pointer test
 
 ```bash
-sudo python3 linux/spike/phonedeck_spike.py mouse-test
+python3 linux/spike/phonedeck_spike.py mouse-test
 ```
 
 Tap **Connect** on the phone if it doesn't reconnect by itself. The pointer should trace a square
@@ -107,9 +109,10 @@ four times. Note whether it's smooth or jumpy.
 Open a text field on the phone (Keep, Messages) and tap into it so it has focus. Then:
 
 ```bash
-sudo python3 linux/spike/phonedeck_spike.py type "Hello from Fedora"
+python3 linux/spike/phonedeck_spike.py type "Hello from Fedora"
 ```
 
+The question appears once the phone has finished setting up, a few seconds after it connects.
 Type `yes` when asked. Without a focused text field, keys act as phone shortcuts, so the spike
 always asks first.
 
@@ -118,7 +121,7 @@ always asks first.
 Start DeX on a monitor (or open the phone's own screen), then:
 
 ```bash
-sudo python3 linux/spike/phonedeck_spike.py
+python3 linux/spike/phonedeck_spike.py
 ```
 
 Press **Ctrl+Alt+Q** to control the phone, and **Ctrl+Alt** (tap) or **Ctrl+Alt+Q** to come
@@ -152,6 +155,11 @@ steps.
 ```bash
 python3 -m pytest linux/spike
 ```
+
+To run the Core tests too, use the `dotnet test` command from
+[linux.yml](../.github/workflows/linux.yml) with the .NET 8 SDK. Fedora 45 has only OpenSSL 4, which
+.NET 8 doesn't look for (`No usable version of libssl was found`), so first run
+`export CLR_OPENSSL_VERSION_OVERRIDE=4`.
 
 The `linux` GitHub workflow runs these and the Core tests that don't need Windows, on every push.
 
