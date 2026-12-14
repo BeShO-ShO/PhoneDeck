@@ -17,6 +17,9 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 - `src/PhoneDeck.App`: the WPF UI (WinForms is used only for the tray icon).
 - `src/PhoneDeck.Cli`: the diagnostic and background-mode client.
 - `tests/PhoneDeck.Core.Tests`: xunit tests for Core.
+- `linux/`: the Linux port (Fedora on the Surface Go 3). `linux/spike` is a Python BlueZ
+  peripheral with the same GATT layout; its tests fail if its report map or key map drifts from
+  Core's. Keep the two in step. See [linux/README.md](linux/README.md).
 - There is no solution file. Build each project directly.
 
 ## Tooling on this machine
@@ -72,6 +75,16 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
   contact count, the rest 0). Fingers held still are re-sent every 50 ms, because Linux releases
   a contact it hasn't heard about for 100 ms. Never reuse a contact id inside one frame.
 - Any change to `HidDescriptors.ReportMapValue` needs phones to forget and re-pair. Say so.
+
+## Linux
+
+- The Linux target is Fedora with GNOME on Wayland on the Surface Go 3 only. The wireless cast
+  is out of scope there for now.
+- Core still targets `net8.0-windows`; the `linux` workflow builds it on Ubuntu with
+  `-p:EnableWindowsTargeting=true` and skips the tests that need Windows (AdvertisingProbe,
+  PreciseTimer, SingleInstance). Keep new pure logic out of those classes so it runs on both.
+- Windows and Fedora share the Surface Go 3's radio address but not its bond keys, so a phone
+  paired on one OS must re-pair on the other.
 
 ## Testing and hardware
 

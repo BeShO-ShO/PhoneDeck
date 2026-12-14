@@ -201,6 +201,11 @@ On top of windows-ble-hid v0.6.0:
   Bluetooth Audio, which routines notice and a keyboard doesn't.
 - **Compact window** with Home, Details and Settings.
 
+## Linux (experimental)
+
+A Linux version for Fedora with GNOME is under way. The first step is a Bluetooth test kit that
+makes the PC the phone's keyboard and mouse; see [linux/README.md](linux/README.md).
+
 ## Building
 
 Requires the .NET 8 SDK.

@@ -1,0 +1,42 @@
+name: linux
+
+# Checks the Linux port on every push and pull request. No Bluetooth radio here either: this
+# covers the pure logic only. Pairing and forwarding are checked on the Surface Go 3.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  spike:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Spike tests (report map must match the Windows one)
+        run: |
+          pip install pytest
+          python -m pytest -q linux/spike
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # Core still targets net8.0-windows. EnableWindowsTargeting lets it build here, and the
+      # tests that need Windows itself (named events, the registry, Windows timers) are left out.
+      - name: Core tests that run on Linux
+        run: >
+          dotnet test tests/PhoneDeck.Core.Tests/PhoneDeck.Core.Tests.csproj
+          -c Release
+          -p:EnableWindowsTargeting=true
+          --filter "FullyQualifiedName!~AdvertisingProbeTests&FullyQualifiedName!~PreciseTimerTests&FullyQualifiedName!~SingleInstanceTests"
