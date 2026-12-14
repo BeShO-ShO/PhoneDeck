@@ -1,15 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0-windows10.0.22000.0</TargetFramework>
-    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Windows gets everything; plain net8.0 is the part the Linux service and app use. -->
+    <TargetFrameworks>net8.0-windows10.0.22000.0;net8.0</TargetFrameworks>
+    <!-- Lets Linux restore and compile the Windows half too; it has no effect on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net8.0'">
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <!-- These call Windows (WinRT, hooks, waitable timers, named events) and have Linux
+       counterparts in PhoneDeck.Linux.Service, or none. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net8.0'">
+    <Compile Remove="AdvertisingProbe.cs;AppearanceAdvertiser.cs;BleHidPeripheral.cs;BluetoothDiagnostics.cs;CaptureSession.cs;ClassicRadio.cs;InputCapture.cs;L2capProbe.cs;MpvVideoLocator.cs;PreciseTimer.cs;ServiceProbe.cs;SingleInstance.cs;WirelessDisplay.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="PhoneDeck.Core.Tests" />
+    <InternalsVisibleTo Include="phonedeck-service" />
+    <InternalsVisibleTo Include="PhoneDeck.Linux.Tests" />
   </ItemGroup>
 
 </Project>
