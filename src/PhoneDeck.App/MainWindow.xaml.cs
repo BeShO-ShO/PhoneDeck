@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
 using PhoneDeck.App.Services;
 using PhoneDeck.App.Views;
 using Wpf.Ui.Appearance;
@@ -30,6 +32,26 @@ public partial class MainWindow : FluentWindow
     public void ShowDetails() => Show(_details, "Details");
 
     public void ShowSettings() => Show(_settings, "Settings");
+
+    /// <summary>
+    /// A short fade and slide of the contents, so the window doesn't pop up when it returns from the
+    /// tray. Follows Windows' "Animation effects" setting.
+    /// </summary>
+    public void AnimateIn()
+    {
+        if (!SystemParameters.ClientAreaAnimation || Content is not FrameworkElement content) return;
+
+        // Stop: afterwards the contents are exactly as they were before.
+        DoubleAnimation Run(double from, double to) => new(from, to, TimeSpan.FromMilliseconds(200))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            FillBehavior = FillBehavior.Stop
+        };
+        var slide = new TranslateTransform();
+        content.RenderTransform = slide;
+        content.BeginAnimation(OpacityProperty, Run(0, 1));
+        slide.BeginAnimation(TranslateTransform.YProperty, Run(16, 0));
+    }
 
     private void Show(Page page, string title)
     {

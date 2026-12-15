@@ -252,7 +252,10 @@ public partial class App : Application
 
     private void OnViewerClosed()
     {
-        if (!_exiting) ShowMainWindow();
+        if (_exiting) return;
+        // Set before it shows, so the first frame is already part of the animation.
+        if (MainWindow is MainWindow { IsVisible: false } main) main.AnimateIn();
+        ShowMainWindow();
     }
 
     /// <summary>The capture hotkey while capture is off: the keyboard hook handles it while capture is on.</summary>
