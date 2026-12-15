@@ -157,6 +157,20 @@ public sealed class ReportPump : IReportSink, IAsyncDisposable
             ? (ReportKind.Mouse, HidReports.Mouse(report.Buttons, report.Dx, report.Dy, report.Wheel))
             : (ReportKind.Keyboard, HidReports.Keyboard(report.Modifiers, report.Usages ?? []));
 
+    private void SendAll(List<(ReportKind Kind, byte[] Report)> burst)
+    {
+        foreach (var (kind, report) in burst)
+        {
+            // Never the end of the pump: with it would go every later key release.
+            try
+            {
+                _send(kind, report);
+                Interlocked.Increment(ref _sent);
+            }
+            catch (Exception ex) { Console.Error.WriteLine($"[pump] could not send a {kind} report: {ex.Message}"); }
+        }
+    }
+
     private async Task RunAsync()
     {
         try
@@ -168,11 +182,7 @@ public sealed class ReportPump : IReportSink, IAsyncDisposable
                 {
                     if (Next() is { } burst)
                     {
-                        foreach (var (kind, report) in burst)
-                        {
-                            _send(kind, report);
-                            Interlocked.Increment(ref _sent);
-                        }
+                        SendAll(burst);
                         await Task.Delay(IntervalMs, _stop.Token);
                     }
                     // Evenly paced motion can be queued but not due yet.
@@ -191,9 +201,9 @@ public sealed class ReportPump : IReportSink, IAsyncDisposable
         _stop.Cancel();
         await _loop;
         while (Next() is { } burst)
-            foreach (var (kind, report) in burst) _send(kind, report);
+            SendAll(burst);
         if (_fingers.Length > 0)
-            foreach (var report in HidReports.TouchFrame(_fingers.Select(finger => finger with { Down = false }).ToArray()))
-                _send(ReportKind.Touch, report);
+            SendAll(HidReports.TouchFrame(_fingers.Select(finger => finger with { Down = false }).ToArray())
+                .ConvertAll(report => (ReportKind.Touch, report)));
     }
 }

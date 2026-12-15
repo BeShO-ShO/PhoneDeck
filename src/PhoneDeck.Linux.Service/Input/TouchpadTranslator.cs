@@ -20,7 +20,18 @@ public sealed class TouchpadTranslator(int resolutionX, int resolutionY)
     private double? _downAt;
     private int _fingers, _mostFingers;
 
-    public double CountsPerMm { get; set; } = 6;
+    /// <summary>Pointer counts per mm while the finger moves slowly; quicker swipes get more (see Gain).</summary>
+    public double CountsPerMm { get; set; } = 7;
+
+    // Acceleration as GNOME's touchpads have it: up to SlowMmPerS the pointer follows the finger
+    // exactly, so small targets stay easy; above it the gain rises to MaxGain by FastMmPerS, so a
+    // quick swipe crosses a big screen without lifting the finger.
+    private const double SlowMmPerS = 30, FastMmPerS = 200, MaxGain = 2.5;
+    private double? _lastMs;
+    private double _speed;
+
+    internal static double Gain(double mmPerS) =>
+        mmPerS <= SlowMmPerS ? 1 : 1 + (MaxGain - 1) * Math.Min(1, (mmPerS - SlowMmPerS) / (FastMmPerS - SlowMmPerS));
     public bool NaturalScroll { get; set; } = true;
     public bool TapToClick { get; set; } = true;
     public int Fingers => _fingers;
@@ -66,12 +77,13 @@ public sealed class TouchpadTranslator(int resolutionX, int resolutionY)
     public void Clicked() => _downAt = null;
 
     /// <summary>Motion since the last complete frame: pointer counts, or wheel steps.</summary>
-    public (int Dx, int Dy, int Wheel) Frame()
+    public (int Dx, int Dy, int Wheel) Frame(double nowMs = double.NaN)
     {
         if (_x is not { } x || _y is not { } y || _fingers is 0 or > 2) return default;
         if (_last is not { } last)
         {
             _last = (x, y);
+            (_lastMs, _speed) = (nowMs, 0);
             return default;
         }
 
@@ -88,8 +100,13 @@ public sealed class TouchpadTranslator(int resolutionX, int resolutionY)
             return (0, 0, steps);
         }
 
-        var fx = dx * CountsPerMm + _carryX;
-        var fy = dy * CountsPerMm + _carryY;
+        // Speed over the last few frames, so one uneven frame doesn't make the pointer jump.
+        if (_lastMs is { } before && nowMs - before is > 0 and var ms)
+            _speed = 0.5 * _speed + 0.5 * Math.Sqrt(dx * dx + dy * dy) / Math.Min(ms, 100) * 1000;
+        _lastMs = nowMs;
+        var gain = CountsPerMm * Gain(_speed);
+        var fx = dx * gain + _carryX;
+        var fy = dy * gain + _carryY;
         var (ix, iy) = ((int)fx, (int)fy);
         (_carryX, _carryY) = (fx - ix, fy - iy);
         return (ix, iy, 0);

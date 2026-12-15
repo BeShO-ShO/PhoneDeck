@@ -12,6 +12,8 @@
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
     <ProjectReference Include="..\..\src\PhoneDeck.Linux.Service\PhoneDeck.Linux.Service.csproj" />
+    <!-- Both programs compile the Shared files, so the app's copies need a name of their own. -->
+    <ProjectReference Include="..\..\src\PhoneDeck.Linux.App\PhoneDeck.Linux.App.csproj" Aliases="app" />
   </ItemGroup>
 
 </Project>

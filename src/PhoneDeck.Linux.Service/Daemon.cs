@@ -23,6 +23,7 @@ internal sealed class Daemon : IServiceActions
     private volatile Control _control = Control.Pc;
     private string _lastStatus = "";
     private uint _notification;
+    private uint _inhibitor;
 
     public Daemon()
     {
@@ -34,6 +35,7 @@ internal sealed class Daemon : IServiceActions
             _control = control;
             Write(control == Control.Phone ? "[switch] the phone has the keyboard and mouse" : $"[switch] back to this PC ({why})");
             StatusChanged();
+            _ = KeepAwakeAsync(control == Control.Phone);
             if (_settings.Notifications) _ = NotifyAsync(control == Control.Phone);
         };
         _input.Router.Notice += text =>
@@ -220,6 +222,49 @@ internal sealed class Daemon : IServiceActions
         writer.WriteArray(Array.Empty<string>());
         writer.WriteDictionary(new Dictionary<string, VariantValue> { ["transient"] = true });
         writer.WriteInt32(4000);
+        return writer.CreateMessage();
+    }
+
+    /// <summary>
+    /// GNOME sees no input while the phone has it, and would suspend an "idle" PC in the middle of
+    /// use. The screen may still blank; the viewer window prevents that itself.
+    /// </summary>
+    private async Task KeepAwakeAsync(bool on)
+    {
+        try
+        {
+            if (on && _inhibitor == 0)
+                _inhibitor = await _session.CallMethodAsync(InhibitCall(), static (message, _) => message.GetBodyReader().ReadUInt32(), null);
+            else if (!on && _inhibitor != 0)
+            {
+                var cookie = _inhibitor;
+                _inhibitor = 0;
+                await _session.CallMethodAsync(UninhibitCall(cookie));
+            }
+        }
+        catch (Exception ex) when (ex is DBusErrorReplyException or DBusConnectionException or ObjectDisposedException)
+        {
+            Debug.WriteLine(ex.Message); // not GNOME
+        }
+    }
+
+    private MessageBuffer InhibitCall()
+    {
+        const uint suspend = 4;
+        using var writer = _session.GetMessageWriter();
+        writer.WriteMethodCallHeader("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Inhibit", "susu");
+        writer.WriteString("io.github.beshosho.PhoneDeck");
+        writer.WriteUInt32(0);
+        writer.WriteString("The phone has this PC's keyboard and mouse");
+        writer.WriteUInt32(suspend);
+        return writer.CreateMessage();
+    }
+
+    private MessageBuffer UninhibitCall(uint cookie)
+    {
+        using var writer = _session.GetMessageWriter();
+        writer.WriteMethodCallHeader("org.gnome.SessionManager", "/org/gnome/SessionManager", "org.gnome.SessionManager", "Uninhibit", "u");
+        writer.WriteUInt32(cookie);
         return writer.CreateMessage();
     }
 }

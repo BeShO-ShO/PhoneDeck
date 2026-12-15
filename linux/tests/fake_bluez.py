@@ -40,6 +40,16 @@ class Object(dbus.service.Object):
         self.PropertiesChanged(iface, {name: value}, [])
 
 
+class Device(Object):
+    disconnects = 0
+
+    @dbus.service.method("org.bluez.Device1")
+    def Disconnect(self):
+        self.disconnects += 1
+        self.change("org.bluez.Bearer.LE1", "Connected", False)
+        self.change("org.bluez.Device1", "Connected", False)
+
+
 class Adapter(Object):
     sender = None
     app = adv = agent = None
@@ -77,7 +87,7 @@ class Root(dbus.service.Object):
         return {ADAPTER: self.adapter.props, PHONE: self.phone.props}
 
     def call(self, path, iface, method, *args):
-        return self.bus.get_object(self.adapter.sender, path).get_dbus_method(method, iface)(*args)
+        return self.bus.get_object(self.adapter.sender, path, introspect=False).get_dbus_method(method, iface)(*args)
 
     @dbus.service.method("test.Phone", out_signature="s")
     def Connect(self):
@@ -118,6 +128,18 @@ class Root(dbus.service.Object):
             self.call(path, CHRC, "StartNotify")
         self.SetLamps(1)
         return json.dumps(found)
+
+    @dbus.service.method("test.Phone", out_signature="i")
+    def ConnectSilently(self):
+        """Back on the link, sure it is still subscribed, so it asks for nothing. Returns how
+        often the PC dropped it so far."""
+        self.phone.change("org.bluez.Device1", "Connected", True)
+        self.phone.change("org.bluez.Bearer.LE1", "Connected", True)
+        return self.phone.disconnects
+
+    @dbus.service.method("test.Phone", out_signature="i")
+    def Disconnects(self):
+        return self.phone.disconnects
 
     @dbus.service.method("test.Phone", in_signature="y")
     def SetLamps(self, value):
@@ -168,7 +190,7 @@ adapter = Adapter(bus, ADAPTER, {
     "org.bluez.Adapter1": dbus.Dictionary({"Powered": True, "Pairable": False}, signature="sv"),
     "org.bluez.GattManager1": dbus.Dictionary({}, signature="sv"),
     "org.bluez.LEAdvertisingManager1": dbus.Dictionary({}, signature="sv")})
-phone = Object(bus, PHONE, {
+phone = Device(bus, PHONE, {
     "org.bluez.Device1": dbus.Dictionary({"Alias": "Test phone", "Paired": True, "Connected": False}, signature="sv"),
     "org.bluez.Bearer.LE1": dbus.Dictionary({"Connected": False, "Role": "central"}, signature="sv")})
 root = Root(bus, adapter, phone)

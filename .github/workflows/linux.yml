@@ -32,7 +32,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      # Core still targets net8.0-windows. EnableWindowsTargeting lets it build here, and the
+      # These tests use Core's Windows build. EnableWindowsTargeting lets it build here, and the
       # tests that need Windows itself (named events, the registry, Windows timers) are left out.
       - name: Core tests that run on Linux
         run: >
@@ -40,3 +40,25 @@ jobs:
           -c Release
           -p:EnableWindowsTargeting=true
           --filter "FullyQualifiedName!~AdvertisingProbeTests&FullyQualifiedName!~PreciseTimerTests&FullyQualifiedName!~SingleInstanceTests"
+
+  # Fedora, not Ubuntu: the app needs its GTK, libadwaita and .NET, as on the Surface Go 3.
+  app:
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install what the build and tests need
+        run: >
+          dnf install -y git dotnet-sdk-10.0 gtk4 libadwaita gstreamer1
+
+      - uses: actions/checkout@v4
+
+      - name: Build the service and the app
+        run: |
+          dotnet build src/PhoneDeck.Linux.Service
+          dotnet build src/PhoneDeck.Linux.App
+
+      - name: Unit tests
+        run: dotnet test tests/PhoneDeck.Linux.Tests
+
+      # linux/tests runs the service against a stand-in for BlueZ, but needs /dev/uinput for its
+      # virtual keyboard and mouse, so it is run by hand on the Surface Go 3.

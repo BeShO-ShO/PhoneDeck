@@ -203,8 +203,8 @@ On top of windows-ble-hid v0.6.0:
 
 ## Linux (experimental)
 
-A Linux version for Fedora with GNOME is under way. The first step is a Bluetooth test kit that
-makes the PC the phone's keyboard and mouse; see [linux/README.md](linux/README.md).
+A Linux version for Fedora with GNOME is under way: a background service, an app and a viewer for
+the capture device. It is still being tested; see [linux/README.md](linux/README.md).
 
 ## Building
 

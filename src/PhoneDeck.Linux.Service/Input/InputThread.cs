@@ -10,7 +10,14 @@ namespace PhoneDeck.Linux.Input;
 internal sealed unsafe class InputThread : IInputDevices, IDisposable
 {
     // The end-to-end test points this at a folder holding only its virtual devices.
-    private static readonly string Folder = Environment.GetEnvironmentVariable("PHONEDECK_INPUT_FOLDER") ?? "/dev/input";
+    private static readonly string? TestFolder = Environment.GetEnvironmentVariable("PHONEDECK_INPUT_FOLDER");
+    private static readonly string Folder = TestFolder ?? "/dev/input";
+
+    /// <summary>
+    /// linux/tests makes virtual devices with this name and presses the hotkey on them. A service
+    /// reading the real devices must never act on them, or the tests type on a real phone.
+    /// </summary>
+    internal static bool IsTestDevice(string name, bool testing) => !testing && name.StartsWith("PhoneDeck test", StringComparison.Ordinal);
 
     private readonly Dictionary<string, EvdevDevice> _devices = [];
     private readonly HashSet<string> _skipped = [];
@@ -73,6 +80,13 @@ internal sealed unsafe class InputThread : IInputDevices, IDisposable
                     _warnedDenied = true;
                     _log("[input] can't read some input devices: PhoneDeck's udev rule isn't installed, or sign out and in once");
                 }
+                continue;
+            }
+
+            if (IsTestDevice(device.Name, TestFolder is not null))
+            {
+                device.Dispose();
+                _skipped.Add(path);
                 continue;
             }
 

@@ -30,6 +30,14 @@ if not SERVICE.exists() or not os.access("/dev/uinput", os.W_OK):
 if os.environ.get("DBUS_SESSION_BUS_ADDRESS", "").startswith(f"unix:path=/run/user/{os.getuid()}/bus"):
     pytest.skip("run under dbus-run-session", allow_module_level=True)
 
+# A PhoneDeck service already running on this desktop would see the virtual keyboard below and
+# send the test's keys to a real phone. Newer services ignore it, but an older one may not.
+if subprocess.run(["systemctl", "--user", "is-active", "--quiet", "phonedeck.service"]).returncode == 0 \
+        or subprocess.run(["pgrep", "-x", "phonedeck-servic"], capture_output=True).returncode == 0 \
+        or subprocess.run(["pgrep", "-f", "phonedeck_spike"], capture_output=True).returncode == 0:
+    pytest.skip("stop the running PhoneDeck service or spike first: it would forward the test keys to the phone",
+                allow_module_level=True)
+
 NAME = "io.github.beshosho.PhoneDeck.Service"
 KEYBOARD, MOUSE, TOUCH, PEN = 1, 2, 3, 5
 
@@ -58,7 +66,8 @@ class World:
         self.bus = dbus.SessionBus()
         self.phone = dbus.Interface(self.bus.get_object("org.bluez", "/"), "test.Phone")
         self.env = {**os.environ, "DBUS_SYSTEM_BUS_ADDRESS": os.environ["DBUS_SESSION_BUS_ADDRESS"],
-                    "PHONEDECK_INPUT_FOLDER": str(devices), "XDG_CONFIG_HOME": str(tmp)}
+                    "PHONEDECK_INPUT_FOLDER": str(devices), "XDG_CONFIG_HOME": str(tmp),
+                    "PHONEDECK_SILENT_PHONE_MS": "1000"}
         self.log = open(tmp / "service.log", "w+")
         self.service = subprocess.Popen([str(SERVICE), "run"], env=self.env, stdout=self.log, stderr=self.log)
         assert until(lambda: self.state()["advert"]), self.text()
@@ -195,6 +204,19 @@ def test_bluetooth_off_and_on_advertises_again(connected):
     assert until(lambda: connected.status()["Bluetooth"] == "off")
     connected.phone.Power(True)
     assert until(lambda: connected.state()["advert"]), connected.text()
+
+
+def test_a_phone_that_comes_back_silent_is_reconnected_once(world):
+    world.phone.ConnectSilently()
+    assert until(lambda: world.phone.Disconnects() == 1), world.text()
+    assert "isn't listening" in world.text()
+    # Back again and still silent: dropped once only, so a phone that never listens isn't cycled.
+    world.phone.ConnectSilently()
+    time.sleep(2)
+    assert world.phone.Disconnects() == 1
+    # It subscribes properly when it reconnects.
+    world.phone.Connect()
+    assert until(lambda: world.status()["Ready"]), world.text()
 
 
 def test_pairing_window_opens_and_closes(world):

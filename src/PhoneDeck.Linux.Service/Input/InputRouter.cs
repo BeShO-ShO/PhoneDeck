@@ -202,7 +202,7 @@ public sealed class InputRouter(IInputDevices devices, IReportSink sink)
                 else if (_padClick.Remove(id, out var pressed)) Button(pressed, false);
                 break;
             case Ev.Syn when code == Ev.SynReport:
-                var (dx, dy, wheel) = pad.Frame();
+                var (dx, dy, wheel) = pad.Frame(nowMs);
                 if (Control == Control.Phone && (dx, dy, wheel) != (0, 0, 0)) Move(dx, dy, wheel);
                 break;
         }

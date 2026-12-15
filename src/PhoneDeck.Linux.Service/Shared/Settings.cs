@@ -19,7 +19,7 @@ public sealed record Settings
 
     /// <summary>Shortest time between reports. Phones usually negotiate a 15 ms link.</summary>
     public int ReportIntervalMs { get; init; } = 15;
-    public double TouchpadSpeed { get; init; } = 6;
+    public double TouchpadSpeed { get; init; } = 7;
     public bool NaturalScroll { get; init; } = true;
     public bool TapToClick { get; init; } = true;
 
@@ -28,6 +28,10 @@ public sealed record Settings
     public bool Sound { get; init; } = true;
     public bool Touch { get; init; } = true;
     public bool ClickGivesControl { get; init; } = true;
+    public bool TouchOutsideReturns { get; init; } = true;
+
+    /// <summary>The capture device's black and white levels, when Automatic guesses wrong.</summary>
+    public Core.PictureRange Range { get; init; } = Core.PictureRange.Auto;
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -68,6 +72,6 @@ public sealed record Settings
     {
         Hotkey = Core.Hotkey.Parse(Hotkey).ToString(),
         ReportIntervalMs = Math.Clamp(ReportIntervalMs, 5, 100),
-        TouchpadSpeed = double.IsFinite(TouchpadSpeed) ? Math.Clamp(TouchpadSpeed, 1, 30) : 6,
+        TouchpadSpeed = double.IsFinite(TouchpadSpeed) ? Math.Clamp(TouchpadSpeed, 1, 30) : 7,
     };
 }

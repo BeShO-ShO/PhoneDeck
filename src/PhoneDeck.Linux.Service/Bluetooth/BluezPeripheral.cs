@@ -289,6 +289,12 @@ internal sealed class BluezPeripheral : IAsyncDisposable
         if (bus is not null) CheckPhones();
     }
 
+    // A phone that reconnects while the service isn't registered yet (as at a restart) finds no
+    // service, so BlueZ has no subscriptions to restore, and the phone, which thinks it is still
+    // subscribed, never asks again. Dropping the link once makes it reconnect properly. Windows has
+    // the same problem (DEVELOPMENT.md); BlueZ lets us fix it here.
+    private static readonly int SilentPhoneMs = int.TryParse(Environment.GetEnvironmentVariable("PHONEDECK_SILENT_PHONE_MS"), out var ms) ? ms : 8000;
+    private readonly HashSet<string> _nudged = [];
     private string _knownPhones = "";
     private string[] _knownPaths = [];
 
@@ -309,12 +315,32 @@ internal sealed class BluezPeripheral : IAsyncDisposable
                 _knownPhones = names;
             }
             var ready = (_gatt.Keyboard.Notifying || _gatt.Mouse.Notifying) && phones.Count > 0;
+            // Once per phone until it listens again, so a phone that never does isn't cycled.
+            if (ready) _nudged.Clear();
+            if (!ready && phones.Count > 0 && arrived is not null) _ = NudgeLaterAsync();
             lost = _wasReady && !ready;
             _wasReady = ready;
         }
         if (arrived is not null) _log(arrived);
         if (lost) PhoneLost?.Invoke();
         Changed?.Invoke();
+    }
+
+    private async Task NudgeLaterAsync()
+    {
+        await Task.Delay(SilentPhoneMs);
+        string[] silent;
+        lock (_gate)
+        {
+            if (_gatt.Keyboard.Notifying || _gatt.Mouse.Notifying || _bus is null) return;
+            silent = _tracker.Phones.Select(phone => phone.Path).Where(path => _nudged.Add(path)).ToArray();
+        }
+        foreach (var path in silent)
+        {
+            _log("[bt] the phone connected but isn't listening for keys; reconnecting it");
+            try { await _bus!.CallMethodAsync(Call(_bus!, path, Names.Device, "Disconnect")); }
+            catch (Exception ex) when (ex is DBusErrorReplyException or DBusConnectionException) { _log($"[bt] could not reconnect it: {ex.Message}"); }
+        }
     }
 
     private void LampsWritten(string? device, byte lamps)
@@ -491,41 +517,45 @@ internal sealed class BluezPeripheral : IAsyncDisposable
 
         private void ReplyObjects(MethodContext context)
         {
-            using var writer = context.CreateReplyWriter("a{oa{sa{sv}}}");
-            var objects = writer.WriteDictionaryStart();
-
-            void Object(ref MessageWriter to, string path, string iface, Dictionary<string, VariantValue> properties)
+            // Passed on by reference and never copied: a copy would give its buffer back twice, and
+            // some later message would then be written over.
+            var writer = context.CreateReplyWriter("a{oa{sa{sv}}}");
+            try
             {
-                to.WriteDictionaryEntryStart();
-                to.WriteObjectPath(path);
-                var interfaces = to.WriteDictionaryStart();
-                to.WriteDictionaryEntryStart();
-                to.WriteString(iface);
-                to.WriteDictionary(properties);
-                to.WriteDictionaryEnd(interfaces);
+                var objects = writer.WriteDictionaryStart();
+                foreach (var (path, uuid) in owner._gatt.Services)
+                    WriteObject(ref writer, path, Names.Service, new() { ["UUID"] = uuid.ToString(), ["Primary"] = true });
+                foreach (var chrc in owner._gatt.Characteristics)
+                {
+                    WriteObject(ref writer, chrc.Path, Names.Characteristic, new()
+                    {
+                        ["UUID"] = chrc.Uuid,
+                        ["Service"] = VariantValue.ObjectPath(new ObjectPath(chrc.ServicePath)),
+                        ["Flags"] = VariantValue.Array(chrc.Flags),
+                    });
+                    if (chrc.ReportReference is null) continue;
+                    WriteObject(ref writer, chrc.DescriptorPath, Names.Descriptor, new()
+                    {
+                        ["UUID"] = HidDescriptors.ReportReference.ToString(),
+                        ["Characteristic"] = VariantValue.ObjectPath(new ObjectPath(chrc.Path)),
+                        ["Flags"] = VariantValue.Array(new[] { "encrypt-read" }),
+                    });
+                }
+                writer.WriteDictionaryEnd(objects);
+                context.Reply(writer.CreateMessage());
             }
+            finally { writer.Dispose(); }
+        }
 
-            var target = writer;
-            foreach (var (path, uuid) in owner._gatt.Services)
-                Object(ref target, path, Names.Service, new() { ["UUID"] = uuid.ToString(), ["Primary"] = true });
-            foreach (var chrc in owner._gatt.Characteristics)
-            {
-                Object(ref target, chrc.Path, Names.Characteristic, new()
-                {
-                    ["UUID"] = chrc.Uuid,
-                    ["Service"] = VariantValue.ObjectPath(new ObjectPath(chrc.ServicePath)),
-                    ["Flags"] = VariantValue.Array(chrc.Flags),
-                });
-                if (chrc.ReportReference is null) continue;
-                Object(ref target, chrc.DescriptorPath, Names.Descriptor, new()
-                {
-                    ["UUID"] = HidDescriptors.ReportReference.ToString(),
-                    ["Characteristic"] = VariantValue.ObjectPath(new ObjectPath(chrc.Path)),
-                    ["Flags"] = VariantValue.Array(new[] { "encrypt-read" }),
-                });
-            }
-            target.WriteDictionaryEnd(objects);
-            context.Reply(target.CreateMessage());
+        private static void WriteObject(ref MessageWriter writer, string path, string iface, Dictionary<string, VariantValue> properties)
+        {
+            writer.WriteDictionaryEntryStart();
+            writer.WriteObjectPath(path);
+            var interfaces = writer.WriteDictionaryStart();
+            writer.WriteDictionaryEntryStart();
+            writer.WriteString(iface);
+            writer.WriteDictionary(properties);
+            writer.WriteDictionaryEnd(interfaces);
         }
     }
 

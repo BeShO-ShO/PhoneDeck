@@ -210,13 +210,41 @@ public class InputRouterTests
         Pad(Ev.Key, Ev.BtnTouch, 0); Pad(Ev.Key, fingerCode, 0); Pad(Ev.Syn, Ev.SynReport, 0);
     }
 
+    [Theory]
+    [InlineData(10, 1)]
+    [InlineData(30, 1)]
+    [InlineData(115, 1.75)]
+    [InlineData(200, 2.5)]
+    [InlineData(900, 2.5)]
+    public void QuickerSwipesGoFurther(double mmPerS, double gain) =>
+        Assert.Equal(gain, TouchpadTranslator.Gain(mmPerS), 6);
+
+    [Fact]
+    public void ASlowSwipeFollowsTheFingerAndAQuickOneGoesFurther()
+    {
+        int Swipe(double msPerFrame)
+        {
+            var pad = new TouchpadTranslator(10, 10);
+            pad.SetFingers(1);
+            var total = 0;
+            for (var frame = 0; frame <= 20; frame++)
+            {
+                pad.Position(frame * 10, 0); // 1 mm a frame
+                total += pad.Frame(frame * msPerFrame).Dx;
+            }
+            return total;
+        }
+        Assert.Equal(140, Swipe(100));  // 10 mm/s: 20 mm at 7 counts a mm
+        Assert.InRange(Swipe(5), 305, 350); // 200 mm/s: nearly 2.5 times as far, after a short ramp
+    }
+
     [Fact]
     public void TouchpadMovesThePointerWithoutJumpingToTheFinger()
     {
         ToPhone();
         PadDown(1000, 1000);
         PadAt(1032, 1000); // 1 mm
-        Assert.Equal(["m 0 6,0,0"], _fake.Sent);
+        Assert.Equal(["m 0 7,0,0"], _fake.Sent);
     }
 
     [Theory]

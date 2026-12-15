@@ -67,6 +67,28 @@ public class ReportPumpTests
         Assert.Equal([(3, 2), (0, 2)], touches);
     }
 
+    [Theory]
+    [InlineData("PhoneDeck test keyboard", false, true)]
+    [InlineData("PhoneDeck test keyboard", true, false)]
+    [InlineData("Microsoft Surface Keyboard", false, false)]
+    public void TheRealServiceIgnoresTheTestsDevices(string name, bool testing, bool ignored) =>
+        Assert.Equal(ignored, InputThread.IsTestDevice(name, testing));
+
+    [Fact]
+    public async Task AFailedSendDoesNotStopTheReleasesAfterIt()
+    {
+        var first = true;
+        var pump = new ReportPump((kind, report) =>
+        {
+            if (first) { first = false; throw new InvalidOperationException("test"); }
+            Send(kind, report);
+        }, () => true) { IntervalMs = 1 };
+        pump.Keyboard(KeyModifiers.None, [4]);
+        pump.Keyboard(KeyModifiers.None, []);
+        await pump.DisposeAsync();
+        Assert.Equal(0, Assert.Single(_sent).Report[2]);
+    }
+
     [Fact]
     public async Task ClearDropsEverythingWaiting()
     {
