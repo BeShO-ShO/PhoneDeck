@@ -191,5 +191,9 @@
       <ui:Button Content="Exit" Click="OnExit" />
     </ui:CardControl>
 
+    <ui:TextBlock x:Name="VersionText" FontTypography="Caption" Margin="0,16,0,0"
+                  HorizontalAlignment="Center"
+                  Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+
   </StackPanel>
 </Page>

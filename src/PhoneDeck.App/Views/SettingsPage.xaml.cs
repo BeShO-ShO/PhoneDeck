@@ -19,6 +19,7 @@ public partial class SettingsPage : Page
         AutoStartToggle.IsChecked = available && StartupService.IsEnabled();
 
         ShowHotkey();
+        VersionText.Text = $"PhoneDeck {AppVersion.Current}";
         Loaded += OnLoaded;
     }
 
