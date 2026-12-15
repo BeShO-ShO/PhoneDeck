@@ -32,7 +32,9 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
   PATH). Build from a copy outside OneDrive so `bin`/`obj` don't sync:
   `robocopy <repo> C:\Users\bduhe\PhoneDeck-Build\work /MIR /XD .git bin obj /XF .git`, then
   run `dotnet test` and `dotnet publish ... -r win-arm64 --self-contained true
-  -p:PublishSingleFile=true -p:DebugType=none -o out\arm64` there. Install a test build by
+  -p:PublishSingleFile=true -p:DebugType=none -o out\arm64` there. The copy has no `.git`, so
+  add `-p:PhoneDeckVersion=<output of git describe --tags --dirty in the repo>` or Settings
+  shows "development build". Install a test build by
   copying `out\arm64` over `PhoneDeck-Build\app-arm64` (keep the previous one as a backup).
 - The Surface Go 3 gets its x64 build through OneDrive: `Documents\PhoneDeck-backup\
   PhoneDeck-personal-win-x64.zip` (with `PhoneDeck-Build\INSTALL.txt` inside). When you
