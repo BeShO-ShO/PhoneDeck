@@ -65,6 +65,8 @@ public partial class App : Application
         };
         // A click or touch on PhoneDeck's own viewer hands input to the phone.
         ViewerService.Instance.PictureClicked += () => Dispatcher.BeginInvoke(OnPictureClicked);
+        // Closing the phone's screen brings the main window back from the tray.
+        ViewerService.Instance.ClosedByUser += () => Dispatcher.BeginInvoke(OnViewerClosed);
 
         // The tray is the only surface visible while the window is hidden, which is exactly when
         // a lock left on a remote host would otherwise go unnoticed.
@@ -164,7 +166,7 @@ public partial class App : Application
             _redirectUiActive = true;
             Tray?.SetLive(true);
             // The main window would otherwise sit on top of the video. It goes to the tray (or, with
-            // that setting off, behind everything), and nothing brings it back afterwards.
+            // that setting off, behind everything), and stays there until the viewer is closed.
             var mainWasActive = MainWindow is { IsVisible: true, IsActive: true };
             if (MainWindow is { IsVisible: true } main)
             {
@@ -246,6 +248,11 @@ public partial class App : Application
     {
         if (!AppSettings.Instance.ClickPictureToControl) return;
         OnCaptureHotkey();
+    }
+
+    private void OnViewerClosed()
+    {
+        if (!_exiting) ShowMainWindow();
     }
 
     /// <summary>The capture hotkey while capture is off: the keyboard hook handles it while capture is on.</summary>

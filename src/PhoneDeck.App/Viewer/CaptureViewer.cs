@@ -396,8 +396,12 @@ internal sealed class CaptureViewer : IDisposable
                 // Composition objects belong to this thread.
                 _cast?.Dispose();
                 _cast = null;
+                // Dispose sets _disposed before it closes the window, so this is the user closing it.
+                // Read before StopMedia, which sets it too.
+                var closedByUser = !_disposed;
                 // Closed by the user: let go of the capture device and the sound now.
                 _ = Task.Run(StopMedia);
+                if (closedByUser) ClosedByUser?.Invoke();
                 PostQuitMessage(0);
                 return 0;
         }
@@ -410,6 +414,9 @@ internal sealed class CaptureViewer : IDisposable
     /// on this PC. Null leaves clicks alone.
     /// </summary>
     public Action? PictureClicked { get; set; }
+
+    /// <summary>Called on the window's own thread when the user closes the window, not when PhoneDeck does.</summary>
+    public Action? ClosedByUser { get; set; }
 
     private static bool ClickIsOnPicture(IntPtr window, IntPtr lParam)
     {

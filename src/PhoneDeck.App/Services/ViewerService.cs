@@ -45,6 +45,13 @@ public sealed class ViewerService
 
     private void OnPictureClicked() => PictureClicked?.Invoke();
 
+    /// <summary>
+    /// The user closed the phone's screen (own viewer for capture or cast, or the mpv it started).
+    /// Not raised when PhoneDeck closes it. Raised on any thread.
+    /// </summary>
+    public event Action? ClosedByUser;
+    private void OnClosedByUser() => ClosedByUser?.Invoke();
+
     /// <summary>Makes PhoneDeck's own viewer the active window, if it is open.</summary>
     public void Activate() => _builtIn?.Activate();
 
@@ -91,7 +98,7 @@ public sealed class ViewerService
             if (IsBuiltInOpen) return null;
             _builtIn?.Dispose();
             log($"viewer: opening the built-in viewer{(audio is null ? " without sound" : "")}");
-            _builtIn = new CaptureViewer(video, audio, log) { PictureClicked = OnPictureClicked };
+            _builtIn = new CaptureViewer(video, audio, log) { PictureClicked = OnPictureClicked, ClosedByUser = OnClosedByUser };
             _builtInIsCast = false;
             ApplyPicture();
             return _builtIn.IsOpen ? null : "PhoneDeck could not open its viewer window. See the log.";
@@ -120,6 +127,12 @@ public sealed class ViewerService
         try
         {
             _process = Process.Start(start);
+            if (_process is { } started)
+            {
+                // Stop clears _process first, so an mpv PhoneDeck closes itself is not reported.
+                started.Exited += (_, _) => { if (ReferenceEquals(_process, started)) OnClosedByUser(); };
+                started.EnableRaisingEvents = true;
+            }
             log($"viewer: started mpv ({Path.GetFileName(Path.GetDirectoryName(mpv))})");
             return null;
         }
@@ -295,6 +308,7 @@ public sealed class ViewerService
             log("viewer: opening the cast window");
             _builtIn = CaptureViewer.ForCast(log);
             _builtIn.PictureClicked = OnPictureClicked;
+            _builtIn.ClosedByUser = OnClosedByUser;
             _builtInIsCast = true;
             _builtIn.SetCapturing(_capturing);
             if (!_builtIn.IsOpen)

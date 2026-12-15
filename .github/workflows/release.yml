@@ -79,24 +79,30 @@ jobs:
           if (-not (Test-Path "artifacts/app/${{ matrix.rid }}/PhoneDeck.exe")) { $missing += 'PhoneDeck.exe' }
           if ($missing) { throw "missing from the package: $($missing -join ', ')" }
 
+      # Branch names can hold '/', which a file or artifact name can't.
+      - name: Name the packages
+        run: |
+          $name = '${{ github.ref_name }}' -replace '[/\\:]', '-'
+          "PACKAGE_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       # Two archives because the two have different shapes: the CLI is one portable executable,
       # while the desktop app needs its WPF native DLLs beside it.
       - name: Package
         run: |
           Copy-Item LICENSE, README.md artifacts/cli/${{ matrix.rid }}
           Copy-Item LICENSE, README.md artifacts/app/${{ matrix.rid }}
-          Compress-Archive -Path artifacts/cli/${{ matrix.rid }}/* -DestinationPath PhoneDeck-Cli-${{ github.ref_name }}-${{ matrix.rid }}.zip
-          Compress-Archive -Path artifacts/app/${{ matrix.rid }}/* -DestinationPath PhoneDeck-App-${{ github.ref_name }}-${{ matrix.rid }}.zip
+          Compress-Archive -Path artifacts/cli/${{ matrix.rid }}/* -DestinationPath PhoneDeck-Cli-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}.zip
+          Compress-Archive -Path artifacts/app/${{ matrix.rid }}/* -DestinationPath PhoneDeck-App-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PhoneDeck-Cli-${{ github.ref_name }}-${{ matrix.rid }}
-          path: PhoneDeck-Cli-${{ github.ref_name }}-${{ matrix.rid }}.zip
+          name: PhoneDeck-Cli-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}
+          path: PhoneDeck-Cli-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}.zip
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PhoneDeck-App-${{ github.ref_name }}-${{ matrix.rid }}
-          path: PhoneDeck-App-${{ github.ref_name }}-${{ matrix.rid }}.zip
+          name: PhoneDeck-App-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}
+          path: PhoneDeck-App-${{ env.PACKAGE_NAME }}-${{ matrix.rid }}.zip
 
   rpm:
     needs: test
