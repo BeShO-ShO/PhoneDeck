@@ -52,3 +52,7 @@ tests/devices.local.md
 bugreport-*/
 *.btsnoop
 btsnoop_hci.log
+
+# Python caches from the Linux spike.
+__pycache__/
+.pytest_cache/
