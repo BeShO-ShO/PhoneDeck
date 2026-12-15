@@ -10,7 +10,7 @@ reliable Miracast receiver.
 | Background service | `src/PhoneDeck.Linux.Service` | Works with a Galaxy S26 Ultra: pairing, keyboard, mouse, touch, reconnecting by itself |
 | App and viewer | `src/PhoneDeck.Linux.App` | Works with a MacroSilicon MS2130 USB 3 dongle at 1080p60. **Pen and sound not yet tried** |
 | Install script | `linux/install.sh` | Works |
-| RPM, GNOME Shell extension | | Not started |
+| RPM | | Not started |
 | Spike | `linux/spike` | Works with a Galaxy S26 Ultra; kept to compare against |
 
 The architecture is in the [Linux plan doc](https://claude.ai/artifact/HoeJBBhWbMyhnPFJNqm4ZB).
