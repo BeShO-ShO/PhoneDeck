@@ -26,6 +26,9 @@ and the phone stays paired.
 The RPM isn't signed and isn't from Fedora, so Software calls it unsafe. If PhoneDeck then isn't in
 Software's installed list, restart Software: `gnome-software --quit`, then open it again.
 
+Updating restarts the service if it is running. In 1.8.0 that didn't happen when Software did the
+update, and removing PhoneDeck in Software left it running: there, sign out and back in.
+
 For the least delay and processor use, install `intel-media-driver` from
 [RPM Fusion](https://rpmfusion.org) (nonfree). Fedora's own Intel driver can't convert the picture's
 colours, so without RPM Fusion's the viewer works on the processor.

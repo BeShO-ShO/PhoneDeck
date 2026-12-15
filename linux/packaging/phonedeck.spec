@@ -8,6 +8,21 @@
 %global __strip /bin/true
 %global source_date_epoch_from_changelog 0
 
+# systemd's own macros reach a user's services with "systemctl -M user@", which fails when GNOME
+# Software does the installing (dnf5daemon, Fedora 45: "Failed to start transient service unit").
+# So find the running services, and ask each one's user manager directly, as that user.
+# 1: what may follow the program's path, 2: what to do with the service
+%define running_services() \
+for exe in /proc/[0-9]*/exe; do \
+  case "$(readlink "$exe" 2>/dev/null)" in "%{lib}/phonedeck-service"%{1}) ;; *) continue ;; esac \
+  uid=$(stat -c %%u "${exe%%/exe}" 2>/dev/null) && gid=$(id -g "$uid" 2>/dev/null) || continue \
+  for action in daemon-reload "%{2} phonedeck.service"; do \
+    timeout 20 setpriv --reuid="$uid" --regid="$gid" --clear-groups \\\
+      env XDG_RUNTIME_DIR="/run/user/$uid" systemctl --user $action || : \
+  done \
+done \
+:
+
 Name:           phonedeck
 Version:        %{app_version}
 Release:        1%{?dist}
@@ -35,6 +50,9 @@ Requires:       gstreamer1-plugin-gtk4
 # pactl finds the capture device's sound input.
 Requires:       pulseaudio-utils
 Requires:       hicolor-icon-theme
+# setpriv, for the scripts below.
+Requires(preun): util-linux
+Requires(posttrans): util-linux
 # From RPM Fusion, so dnf skips it where that isn't set up. Fedora's own libva-intel-media-driver
 # can't convert colours, and without that the viewer uses the processor instead of the GPU.
 Recommends:     intel-media-driver
@@ -90,9 +108,16 @@ udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
 
 %preun
 %systemd_user_preun phonedeck.service
+if [ $1 -eq 0 ]; then
+  %{running_services * stop}
+fi
 
 %postun
-%systemd_user_postun_with_restart phonedeck.service
+%systemd_user_postun phonedeck.service
+
+%posttrans
+# After an update, "(deleted)" marks a service that still runs the old program.
+%{running_services *deleted? try-restart}
 
 %files
 %license LICENSE linux/packaging/THIRD-PARTY-NOTICES
