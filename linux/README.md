@@ -7,9 +7,9 @@ reliable Miracast receiver.
 | Part | Where | State |
 | --- | --- | --- |
 | Shared logic | `src/PhoneDeck.Core` | The same code as on Windows: reports, key map, touch, pen, hotkeys |
-| Background service | `src/PhoneDeck.Linux.Service` | Written, tested against a stand-in for BlueZ. **Not yet tried with a phone** |
-| App and viewer | `src/PhoneDeck.Linux.App` | Written, tested with a test picture. **Not yet tried with a capture device** |
-| Install script | `linux/install.sh` | Written |
+| Background service | `src/PhoneDeck.Linux.Service` | Works with a Galaxy S26 Ultra: pairing, keyboard, mouse, touch, reconnecting by itself |
+| App and viewer | `src/PhoneDeck.Linux.App` | Works with a MacroSilicon MS2130 USB 3 dongle at 1080p60. **Pen and sound not yet tried** |
+| Install script | `linux/install.sh` | Works |
 | RPM, GNOME Shell extension | | Not started |
 | Spike | `linux/spike` | Works with a Galaxy S26 Ultra; kept to compare against |
 
@@ -51,7 +51,8 @@ session bus as `io.github.beshosho.PhoneDeck.Service`. Settings are in
 ## The viewer
 
 It reads the USB capture device with GStreamer, decodes JPEG on the GPU, and falls back to the
-processor if the GPU refuses the stream. Touch and pen on the picture go to the phone. Touching beside the picture, or bringing
+processor if the GPU refuses the stream. If blacks look crushed or colours too strong, choose
+**Full** under Settings → Black and white levels; the MS2130 needs it. Touch and pen on the picture go to the phone. Touching beside the picture, or bringing
 another window forward, returns the keyboard and mouse to this PC. F11 switches full screen. To look at it without a capture device:
 `phonedeck --test-picture --launch`.
 
@@ -193,7 +194,8 @@ python3 -m pytest linux/spike
 dotnet test tests/PhoneDeck.Linux.Tests
 
 # The service from end to end: a stand-in for BlueZ, and a virtual keyboard and mouse.
-# Needs write access to /dev/uinput, so CI doesn't run it.
+# Needs write access to /dev/uinput, so CI doesn't run it. Stop the real service first
+# (systemctl --user stop phonedeck): the tests are skipped while it runs.
 dotnet build src/PhoneDeck.Linux.Service
 dbus-run-session -- python3 -m pytest linux/tests
 ```

@@ -69,11 +69,12 @@ if ! [ -r /dev/input/event0 ]; then
   echo "  sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input"
 fi
 
+# Also without starting it, or systemd keeps warning that the unit changed on disk.
+systemctl --user daemon-reload 2>/dev/null || true
 if [ "$start" = yes ]; then
-  systemctl --user daemon-reload
   systemctl --user enable phonedeck.service
   systemctl --user restart phonedeck.service
   echo "The service is running. Open PhoneDeck from the app grid."
 elif [ "$was_running" = yes ]; then
-  echo "The old version is still running. Switch with: systemctl --user daemon-reload && systemctl --user restart phonedeck"
+  echo "The old version is still running. Switch with: systemctl --user restart phonedeck"
 fi
