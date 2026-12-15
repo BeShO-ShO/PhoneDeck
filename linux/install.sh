@@ -62,7 +62,17 @@ sed "s|@LIB@|$lib|" "$repo/linux/packaging/io.github.beshosho.PhoneDeck.desktop"
 cp "$repo/linux/packaging/phonedeck-256.png" "$icon"
 echo "Installed in $lib"
 
-if ! [ -r /dev/input/event0 ]; then
+# event0 is often the power button, which the rule leaves alone, so look for a real keyboard.
+can_read_keyboard() {
+  local device
+  for device in /dev/input/event*; do
+    [ "$(udevadm info -q property --property=ID_INPUT_KEYBOARD --value "$device" 2>/dev/null)" = 1 ] || continue
+    [ -r "$device" ]
+    return
+  done
+}
+
+if ! can_read_keyboard; then
   echo
   echo "PhoneDeck can't read the keyboard yet. Allow it for whoever is signed in at the screen:"
   echo "  sudo cp $repo/linux/packaging/70-phonedeck.rules /etc/udev/rules.d/"

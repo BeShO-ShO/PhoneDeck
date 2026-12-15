@@ -10,7 +10,7 @@ reliable Miracast receiver.
 | Background service | `src/PhoneDeck.Linux.Service` | Works with a Galaxy S26 Ultra: pairing, keyboard, mouse, touch, reconnecting by itself |
 | App and viewer | `src/PhoneDeck.Linux.App` | Works with a MacroSilicon MS2130 USB 3 dongle at 1080p60. **Pen and sound not yet tried** |
 | Install script | `linux/install.sh` | Works |
-| RPM | `linux/build-rpm.sh` | Builds and installs on Fedora 45 in a container. **Not yet used on a real PC** |
+| RPM | `linux/build-rpm.sh` | Works on the Surface Go 3, installed with `dnf` and from Software |
 | Spike | `linux/spike` | Works with a Galaxy S26 Ultra; kept to compare against |
 
 The architecture is in the [Linux plan doc](https://claude.ai/artifact/HoeJBBhWbMyhnPFJNqm4ZB).
@@ -22,6 +22,9 @@ From a release's RPM, for everyone on the PC: double-click it, or run
 includes the udev rule described below. If you used the script before, run
 `linux/install.sh --uninstall` first, because your own copy is used before the RPM's. Settings stay,
 and the phone stays paired.
+
+The RPM isn't signed and isn't from Fedora, so Software calls it unsafe. If PhoneDeck then isn't in
+Software's installed list, restart Software: `gnome-software --quit`, then open it again.
 
 For the least delay and processor use, install `intel-media-driver` from
 [RPM Fusion](https://rpmfusion.org) (nonfree). Fedora's own Intel driver can't convert the picture's
