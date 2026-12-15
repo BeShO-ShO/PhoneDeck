@@ -62,3 +62,32 @@ jobs:
 
       # linux/tests runs the service against a stand-in for BlueZ, but needs /dev/uinput for its
       # virtual keyboard and mouse, so it is run by hand on the Surface Go 3.
+
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:45
+    steps:
+      - name: Install what the package needs to build
+        run: >
+          dnf install -y git rpm-build dotnet-sdk-10.0 desktop-file-utils
+          libappstream-glib systemd-rpm-macros
+
+      # All of history and the tags, which the version comes from.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the RPM
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          linux/build-rpm.sh
+
+      - name: Install it
+        run: |
+          dnf install -y artifacts/*.rpm
+          rpm -V phonedeck
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneDeck-rpm
+          path: artifacts/*.rpm

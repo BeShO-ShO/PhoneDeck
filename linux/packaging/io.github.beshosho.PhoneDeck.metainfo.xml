@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.beshosho.PhoneDeck</id>
+  <name>PhoneDeck</name>
+  <summary>Use this PC's keyboard, mouse and touchscreen on an Android phone</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.beshosho">
+    <name>BeShO-ShO</name>
+  </developer>
+  <description>
+    <p>PhoneDeck makes the PC a Bluetooth keyboard, mouse, touchscreen and pen for an Android phone, and shows the phone's screen through a USB capture device. Nothing needs to be installed on the phone.</p>
+    <p>It is based on windows-ble-hid by Abhishek Raj.</p>
+  </description>
+  <launchable type="desktop-id">io.github.beshosho.PhoneDeck.desktop</launchable>
+  <url type="homepage">https://github.com/BeShO-ShO/PhoneDeck</url>
+  <url type="bugtracker">https://github.com/BeShO-ShO/PhoneDeck/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

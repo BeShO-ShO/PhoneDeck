@@ -98,8 +98,34 @@ jobs:
           name: PhoneDeck-App-${{ github.ref_name }}-${{ matrix.rid }}
           path: PhoneDeck-App-${{ github.ref_name }}-${{ matrix.rid }}.zip
 
+  rpm:
+    needs: test
+    runs-on: ubuntu-latest
+    container: fedora:45
+
+    steps:
+      - name: Install what the package needs to build
+        run: >
+          dnf install -y git rpm-build dotnet-sdk-10.0 desktop-file-utils
+          libappstream-glib systemd-rpm-macros
+
+      # All of history and the tags, for the version when this isn't run from a tag.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build the RPM
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          linux/build-rpm.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneDeck-rpm
+          path: artifacts/*.rpm
+
   release:
-    needs: build
+    needs: [build, rpm]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
 
@@ -110,6 +136,8 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
-          files: '*.zip'
+          files: |
+            *.zip
+            *.rpm
           draft: true
           generate_release_notes: true
