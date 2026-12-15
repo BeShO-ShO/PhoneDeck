@@ -82,7 +82,8 @@ To give the phone the keyboard and mouse:
 - press **Ctrl+Alt+Q**.
 
 A short note and a red tray icon show that the phone has control. PhoneDeck's own window goes to
-the tray so it doesn't cover the picture; open it again from the tray icon.
+the tray so it doesn't cover the picture. It comes back when you close the phone's screen, or open it
+from the tray icon.
 
 To return them to the PC:
 - tap **Ctrl+Alt** on their own, which every keyboard has,
@@ -203,8 +204,10 @@ On top of windows-ble-hid v0.6.0:
 
 ## Linux (experimental)
 
-A Linux version for Fedora with GNOME is under way: a background service, an app and a viewer for
-the capture device. It is still being tested; see [linux/README.md](linux/README.md).
+There is a version for Fedora 45 with GNOME: a background service, an app and a viewer for the
+capture device, without the wireless cast. Download the `.rpm` from
+[Releases](https://github.com/BeShO-ShO/PhoneDeck/releases). It has been tested on a Surface Go 3
+only; see [linux/README.md](linux/README.md) for how to install it and what hasn't been tried yet.
 
 ## Building
 
@@ -216,8 +219,8 @@ dotnet publish src/PhoneDeck.App/PhoneDeck.App.csproj -c Release -r win-arm64 --
 dotnet publish src/PhoneDeck.App/PhoneDeck.App.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out/x64
 ```
 
-Pushing a tag starting with `v` runs the release workflow, which builds both and attaches the
-zips to a GitHub release.
+Pushing a tag starting with `v` runs the release workflow, which builds both and the Linux RPM
+and attaches them to a draft GitHub release.
 
 ## Troubleshooting
 
