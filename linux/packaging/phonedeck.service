@@ -1,0 +1,18 @@
+[Unit]
+Description=PhoneDeck: this PC as the phone's Bluetooth keyboard and mouse
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.beshosho.PhoneDeck.Service
+ExecStart=@LIB@/phonedeck-service run
+Restart=on-failure
+RestartSec=3
+# 3: another copy is already running
+RestartPreventExitStatus=3
+NoNewPrivileges=yes
+Environment=DOTNET_gcServer=0 DOTNET_TieredCompilation=1
+
+[Install]
+WantedBy=graphical-session.target

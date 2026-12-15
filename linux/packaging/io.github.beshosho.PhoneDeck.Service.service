@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.beshosho.PhoneDeck.Service
+Exec=/bin/false
+SystemdService=phonedeck.service

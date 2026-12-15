@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=PhoneDeck
+Comment=Use this PC's keyboard, mouse, touchscreen and pen on your Android phone
+Exec=@LIB@/phonedeck
+Icon=io.github.beshosho.PhoneDeck
+Categories=Utility;
+Keywords=DeX;phone;Bluetooth;keyboard;mouse;Android;
+StartupNotify=true
+Actions=launch;
+
+[Desktop Action launch]
+Name=Launch DeX
+Exec=@LIB@/phonedeck --launch

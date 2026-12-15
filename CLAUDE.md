@@ -17,7 +17,11 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 - `src/PhoneDeck.App`: the WPF UI (WinForms is used only for the tray icon).
 - `src/PhoneDeck.Cli`: the diagnostic and background-mode client.
 - `tests/PhoneDeck.Core.Tests`: xunit tests for Core.
-- `linux/`: the Linux port (Fedora on the Surface Go 3). `linux/spike` is a Python BlueZ
+- `src/PhoneDeck.Linux.Service`: the Linux background service (BlueZ, evdev, D-Bus API).
+  `Shared/` is compiled into the app too.
+- `src/PhoneDeck.Linux.App`: the GTK 4 app and capture viewer, through Gir.Core.
+- `tests/PhoneDeck.Linux.Tests`: xunit tests for both.
+- `linux/`: installer, packaging, docs and service tests for Linux. `linux/spike` is a Python BlueZ
   peripheral with the same GATT layout; its tests fail if its report map or key map drifts from
   Core's. Keep the two in step. See [linux/README.md](linux/README.md).
 - There is no solution file. Build each project directly.
@@ -80,9 +84,16 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 
 - The Linux target is Fedora with GNOME on Wayland on the Surface Go 3 only. The wireless cast
   is out of scope there for now.
-- Core still targets `net8.0-windows`; the `linux` workflow builds it on Ubuntu with
-  `-p:EnableWindowsTargeting=true` and skips the tests that need Windows (AdvertisingProbe,
-  PreciseTimer, SingleInstance). Keep new pure logic out of those classes so it runs on both.
+- Core targets both `net8.0-windows` and plain `net8.0`. The plain build leaves out the files that
+  call Windows (listed in its csproj). Keep new pure logic out of those files so it runs on both.
+  The Linux projects are `net10.0`, from Fedora's `dotnet-sdk-10.0`.
+- The `linux` workflow runs the Core tests on Ubuntu without the ones that need Windows
+  (AdvertisingProbe, PreciseTimer, SingleInstance). `linux/tests` needs `/dev/uinput`; run it by hand.
+- Never copy a Tmds.DBus `MessageWriter`; pass it by `ref`. A copy returns its buffer twice and
+  corrupts a later message.
+- Gir.Core 0.8 throws on `EventControllerLegacy.OnEvent`. `PictureInput` connects that signal in C.
+- Don't put the viewer's picture in a `Gtk.GraphicsOffload`: on the Surface Go 3 it went black around
+  full-screen changes. The headless tests don't show that, because they drive no real screen.
 - Windows and Fedora share the Surface Go 3's radio address but not its bond keys, so a phone
   paired on one OS must re-pair on the other.
 

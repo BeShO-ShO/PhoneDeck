@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>phonedeck</AssemblyName>
+    <RootNamespace>PhoneDeck.Linux.App</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Gir.Core is pre-1.0: pinned, because its API still changes between versions. -->
+    <PackageReference Include="GirCore.Adw-1" Version="0.8.1" />
+    <PackageReference Include="GirCore.Gst-1.0" Version="0.8.1" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+    <ProjectReference Include="..\PhoneDeck.Core\PhoneDeck.Core.csproj" />
+    <Compile Include="..\PhoneDeck.Linux.Service\Shared\*.cs" LinkBase="Shared" />
+    <InternalsVisibleTo Include="PhoneDeck.Linux.Tests" />
+  </ItemGroup>
+
+</Project>

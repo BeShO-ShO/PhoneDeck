@@ -1,23 +1,60 @@
 # PhoneDeck on Linux
 
-This folder is where the Linux port starts. The target is **Fedora 45 with GNOME on Wayland, on
-the Surface Go 3**. The capture-device and keyboard-and-mouse-only modes come first. The
-wireless cast waits, because Linux has no reliable Miracast receiver.
+The target is **Fedora 45 with GNOME on Wayland, on the Surface Go 3**. It covers the
+capture-device and keyboard-and-mouse-only modes. The wireless cast waits, because Linux has no
+reliable Miracast receiver.
 
-The full plan, with the architecture and the phases, is in the
-[Linux plan doc](https://claude.ai/artifact/HoeJBBhWbMyhnPFJNqm4ZB). In short:
+| Part | Where | State |
+| --- | --- | --- |
+| Shared logic | `src/PhoneDeck.Core` | The same code as on Windows: reports, key map, touch, pen, hotkeys |
+| Background service | `src/PhoneDeck.Linux.Service` | Works with a Galaxy S26 Ultra: pairing, keyboard, mouse, touch, reconnecting by itself |
+| App and viewer | `src/PhoneDeck.Linux.App` | Works with a MacroSilicon MS2130 USB 3 dongle at 1080p60. **Pen and sound not yet tried** |
+| Install script | `linux/install.sh` | Works |
+| RPM, GNOME Shell extension | | Not started |
+| Spike | `linux/spike` | Works with a Galaxy S26 Ultra; kept to compare against |
 
-1. **Bluetooth spike** (this folder, now): prove that BlueZ can be PhoneDeck's HID keyboard and
-   mouse for the phone, and use it day to day with DeX on a separate monitor.
-2. **Make Core portable**: interfaces around the few Windows calls, `EvdevKeyMap` (done), and Core
-   tests on Linux in CI (done for the tests that don't need Windows).
-3. **Linux service in C#**: BlueZ peripheral, evdev capture, a `systemd --user` unit.
-4. **GTK 4 app and capture viewer**: GStreamer viewer, touch and pen from the window.
-5. **Packaging**: GNOME Shell extension, udev rule, RPM, a step in the surface-go3-fedora setup.
+The architecture is in the [Linux plan doc](https://claude.ai/artifact/HoeJBBhWbMyhnPFJNqm4ZB).
 
-Decided so far: own code (ideas borrowed with credit, not a fork), Surface Go 3 only, wireless
-later, the Linux code lives in this repository, and installation is a script and an RPM rather
-than Flatpak.
+## Install
+
+```bash
+sudo dnf install bluez dotnet-sdk-10.0 gstreamer1-plugin-gtk4 gstreamer1-plugins-good \
+    gstreamer1-plugins-bad-free pulseaudio-utils
+linux/install.sh
+```
+
+It builds PhoneDeck, installs it for you only under `~/.local`, and starts the service now and at
+every sign-in. If PhoneDeck can't read the keyboard yet, it prints the commands that add the udev
+rule. With that rule, **every program you run can read the keyboard**, not only PhoneDeck.
+`linux/install.sh --uninstall` removes PhoneDeck again.
+
+Open **PhoneDeck** from the app grid, press **Pair**, and choose this PC in the phone's Bluetooth
+settings. Then **Launch DeX** shows the phone's screen and gives it the keyboard and mouse.
+Closing the window leaves the service running, so the hotkey keeps working.
+
+Stop the spike before starting the service. Only one of them can be the phone's keyboard.
+
+## The service
+
+It holds the Bluetooth connection, reads the keyboard, mouse and touchpad, and answers on the
+session bus as `io.github.beshosho.PhoneDeck.Service`. Settings are in
+`~/.config/phonedeck/settings.json`. The app uses the same bus, and so do these commands:
+
+| `phonedeck-service` | What it does |
+| --- | --- |
+| `status`, `log` | Shows the connection and what happened |
+| `phone`, `pc`, `toggle` | Moves control |
+| `pair` | Lets a new phone pair for a few minutes |
+| `back`, `home`, `recents`, `split` | Android navigation |
+| `type "text"` | Types on the phone. Without a focused text field, the keys act as shortcuts |
+
+## The viewer
+
+It reads the USB capture device with GStreamer, decodes JPEG on the GPU, and falls back to the
+processor if the GPU refuses the stream. If blacks look crushed or colours too strong, choose
+**Full** under Settings → Black and white levels; the MS2130 needs it. Touch and pen on the picture go to the phone. Touching beside the picture, or bringing
+another window forward, returns the keyboard and mouse to this PC. F11 switches full screen. To look at it without a capture device:
+`phonedeck --test-picture --launch`.
 
 ## The spike
 
@@ -154,6 +191,13 @@ steps.
 
 ```bash
 python3 -m pytest linux/spike
+dotnet test tests/PhoneDeck.Linux.Tests
+
+# The service from end to end: a stand-in for BlueZ, and a virtual keyboard and mouse.
+# Needs write access to /dev/uinput, so CI doesn't run it. Stop the real service first
+# (systemctl --user stop phonedeck): the tests are skipped while it runs.
+dotnet build src/PhoneDeck.Linux.Service
+dbus-run-session -- python3 -m pytest linux/tests
 ```
 
 To run the Core tests too, use the `dotnet test` command from
@@ -161,7 +205,8 @@ To run the Core tests too, use the `dotnet test` command from
 .NET 8 doesn't look for (`No usable version of libssl was found`), so first run
 `export CLR_OPENSSL_VERSION_OVERRIDE=4`.
 
-The `linux` GitHub workflow runs these and the Core tests that don't need Windows, on every push.
+The `linux` GitHub workflow runs the spike's tests, the Linux unit tests and the Core tests that don't
+need Windows, on every push.
 
 ## Credits
 
