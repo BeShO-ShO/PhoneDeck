@@ -52,9 +52,19 @@ session bus as `io.github.beshosho.PhoneDeck.Service`. Settings are in
 
 It reads the USB capture device with GStreamer, decodes JPEG on the GPU, and falls back to the
 processor if the GPU refuses the stream. If blacks look crushed or colours too strong, choose
-**Full** under Settings → Black and white levels; the MS2130 needs it. Touch and pen on the picture go to the phone. Touching beside the picture, or bringing
-another window forward, returns the keyboard and mouse to this PC. F11 switches full screen. To look at it without a capture device:
-`phonedeck --test-picture --launch`.
+**Full** under Settings → Black and white levels; the MS2130 needs it.
+
+Touch and pen on the picture go to the phone. Touching beside the picture, or bringing another
+window forward, returns the keyboard and mouse to this PC. F11 switches full screen, which has the
+least delay: there the frames go to the screen without being drawn again.
+
+If frames stop arriving, the viewer restarts the picture by itself and logs where they stopped
+(`journalctl --user | grep viewer:`). It can't tell when the capture device sends black frames
+because it lost the phone. With an MS2130 and a Galaxy S26 Ultra that happens when a charger is
+plugged into or pulled out of the capture device while DeX is open. Plug it in before connecting the
+phone; if the picture stays black, reconnect the phone's cable.
+
+To look at the viewer without a capture device: `phonedeck --test-picture --launch`.
 
 ## The spike
 

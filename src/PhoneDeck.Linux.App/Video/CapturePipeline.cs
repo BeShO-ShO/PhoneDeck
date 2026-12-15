@@ -12,11 +12,23 @@ internal sealed partial class CapturePipeline : IDisposable
     private readonly Gst.Pipeline _pipeline;
     private readonly uint _poll;
     private bool _stopped;
+    // Frames so far from the device and at the sink, counted on GStreamer's threads, so in memory
+    // the collector doesn't move; and those that reached GTK.
+    private readonly nint _counts = Marshal.AllocHGlobal(2 * sizeof(long));
+    private long _shown;
+    private long _shownBefore;
+    private int _quiet;
 
     public Gdk.Paintable Paintable { get; }
 
     /// <summary>The picture stopped, with the reason. Raised once, on GTK's thread.</summary>
     public event Action<string>? Failed;
+
+    /// <summary>Frames stopped arriving without an error. Raised once, on GTK's thread.</summary>
+    public event Action? Stalled;
+
+    public (long Device, long Sink, long Shown) Frames =>
+        (Marshal.ReadInt64(_counts), Marshal.ReadInt64(_counts, sizeof(long)), _shown);
 
     /// <param name="hardwareDecoding">False retries with the CPU when the GPU's JPEG decoder fails.</param>
     public CapturePipeline(string source, CaptureFormat format, PictureRange range, bool hardwareDecoding)
@@ -28,11 +40,27 @@ internal sealed partial class CapturePipeline : IDisposable
         sink.GetProperty("paintable", value);
         Paintable = value.GetObject() as Gdk.Paintable ?? throw new InvalidOperationException("The video sink can't draw in GTK.");
 
+        Marshal.WriteInt64(_counts, 0);
+        Marshal.WriteInt64(_counts, sizeof(long), 0);
+        Count("newest", _counts);
+        Count("picture", _counts + sizeof(long));
+        Paintable.OnInvalidateContents += (_, _) => _shown++;
+
         var bus = _pipeline.GetBus();
         _poll = GLib.Functions.TimeoutAdd(0, 200, () =>
         {
             if (_stopped) return false;
-            if (bus?.PopFiltered(Gst.MessageType.Error | Gst.MessageType.Eos) is not { } message) return true;
+            if (bus?.PopFiltered(Gst.MessageType.Error | Gst.MessageType.Eos) is not { } message)
+            {
+                // Counted in checks, not time, so a busy GTK thread doesn't look like a stall.
+                // The first frame gets 5 s, later ones 2 s.
+                _quiet = _shown == _shownBefore ? _quiet + 1 : 0;
+                _shownBefore = _shown;
+                if (_quiet < (_shown == 0 ? 25 : 10)) return true;
+                _stopped = true;
+                Stalled?.Invoke();
+                return false;
+            }
             var reason = "the device stopped sending";
             if (message.Type == Gst.MessageType.Error)
             {
@@ -49,6 +77,27 @@ internal sealed partial class CapturePipeline : IDisposable
         });
     }
 
+    private unsafe void Count(string element, nint counter)
+    {
+        using var found = _pipeline.GetByName(element) ?? throw new InvalidOperationException($"No {element} in the pipeline.");
+        var pad = gst_element_get_static_pad(found.Handle.DangerousGetHandle(), "sink");
+        const int buffers = 1 << 4;
+        gst_pad_add_probe(pad, buffers, &OnBuffer, counter, 0);
+        gst_object_unref(pad);
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
+    private static unsafe int OnBuffer(nint pad, nint info, nint counter)
+    {
+        Interlocked.Increment(ref *(long*)counter);
+        return 1; // GST_PAD_PROBE_OK
+    }
+
+    [LibraryImport("libgstreamer-1.0.so.0", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial nint gst_element_get_static_pad(nint element, string name);
+    [LibraryImport("libgstreamer-1.0.so.0")]
+    private static unsafe partial nuint gst_pad_add_probe(nint pad, int mask, delegate* unmanaged[Cdecl]<nint, nint, nint, int> callback, nint data, nint destroy);
+    [LibraryImport("libgstreamer-1.0.so.0")] private static partial void gst_object_unref(nint item);
     [LibraryImport("libgstreamer-1.0.so.0")] private static partial void gst_message_parse_error(nint message, out nint error, out nint details);
     [LibraryImport("libglib-2.0.so.0")] private static partial void g_clear_error(ref nint error);
     [LibraryImport("libglib-2.0.so.0")] private static partial void g_free(nint memory);
@@ -80,7 +129,7 @@ internal sealed partial class CapturePipeline : IDisposable
         // Raw frames take the same way through the GPU, so GTK has nothing left to do.
         var levels = jpeg ? "" : gpu ? $"{label}{rgb}" : label;
         // One waiting frame at most: an old frame is worth nothing once a newer one is here.
-        const string newest = "queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! ";
+        const string newest = "queue name=newest max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! ";
         // Without the GPU's converter the sink takes YUY2 and NV12 as they are, and GTK converts them.
         return $"{source} ! {caps} ! {newest}{decode}{levels}gtk4paintablesink name=picture sync=false";
     }
@@ -89,6 +138,7 @@ internal sealed partial class CapturePipeline : IDisposable
     {
         if (!_stopped) GLib.Functions.SourceRemove(_poll);
         _stopped = true;
-        _pipeline.SetState(Gst.State.Null);
+        // Waits for GStreamer's threads, so nothing counts any more. The memory is left alone if it didn't.
+        if (_pipeline.SetState(Gst.State.Null) == Gst.StateChangeReturn.Success) Marshal.FreeHGlobal(_counts);
     }
 }

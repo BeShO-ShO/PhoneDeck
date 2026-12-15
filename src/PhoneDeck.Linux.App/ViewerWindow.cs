@@ -11,8 +11,13 @@ internal sealed class ViewerWindow
     private readonly ServiceClient _service;
     private readonly Func<Settings> _settings;
     private readonly Gtk.Picture _picture = Gtk.Picture.New();
-    private readonly Adw.Bin _frame = Adw.Bin.New();
+    private readonly Gtk.GraphicsOffload _frame = Gtk.GraphicsOffload.New(null);
+    private uint _direct;
     private VideoRect _placed;
+    private (double, double) _placedIn;
+    private long _drawn;
+    private (long Device, long Sink, long Shown, long Drawn) _before, _last;
+    private uint _watch;
     private readonly Gtk.Stack _stack = Gtk.Stack.New();
     private readonly Adw.StatusPage _message = Adw.StatusPage.New();
     private readonly Adw.HeaderBar _header = Adw.HeaderBar.New();
@@ -44,12 +49,15 @@ internal sealed class ViewerWindow
         _picture.CanShrink = true;
         _picture.Hexpand = _picture.Vexpand = true;
         _stack.AddNamed(_message, "message");
-        // Not a Gtk.GraphicsOffload, though it skips one of GNOME's copies: on the Surface Go 3 the
-        // picture went black now and then when leaving or entering full screen (2026-12-15).
+        // Hands the GPU's frames to the screen without GTK drawing them first, which is less delay.
+        // Only in steady full screen, and never with BlackBackground: GTK 4.24 left that black layer
+        // on top of the picture after full screen (2026-12-15).
         _frame.SetChild(_picture);
+        _frame.Enabled = Gtk.GraphicsOffloadEnabled.Disabled;
         _frame.Hexpand = _frame.Vexpand = true;
         _frame.AddTickCallback((_, _) =>
         {
+            _drawn++;
             Place();
             return true;
         });
@@ -72,7 +80,7 @@ internal sealed class ViewerWindow
             switch (args.Keyval)
             {
                 case 0xffc8 or 'f': ToggleFullScreen(); return true; // F11
-                case 0xff1b when _window.Fullscreened: _window.Unfullscreen(); return true; // Esc
+                case 0xff1b when _window.Fullscreened: ToggleFullScreen(); return true; // Esc
                 default: return false;
             }
         };
@@ -86,6 +94,7 @@ internal sealed class ViewerWindow
                 case "fullscreened":
                     view.RevealTopBars = !_window.Fullscreened;
                     Console.WriteLine($"viewer: {(_window.Fullscreened ? "full screen" : "window")}");
+                    DirectSoon();
                     if (_away != 0) CheckAway(1000);
                     break;
                 // The phone has the controls only while its screen is the active window. Focus also
@@ -130,8 +139,9 @@ internal sealed class ViewerWindow
         var width = Math.Floor(outerWidth / step) * step;
         var height = Math.Floor(outerHeight / step) * step;
         var rect = PixelGrid.Letterbox(width, height, scale, Aspect);
-        if (rect == _placed || rect.Width < 1 || rect.Height < 1) return;
-        _placed = rect;
+        // The outer size counts too: its odd units go into the margins even when the picture stays.
+        if ((rect == _placed && _placedIn == (outerWidth, outerHeight)) || rect.Width < 1 || rect.Height < 1) return;
+        (_placed, _placedIn) = (rect, (outerWidth, outerHeight));
         _frame.MarginEnd = (int)(outerWidth - width);
         _frame.MarginBottom = (int)(outerHeight - height);
         _picture.MarginStart = (int)rect.Left;
@@ -173,8 +183,32 @@ internal sealed class ViewerWindow
 
     private void ToggleFullScreen()
     {
+        // Off before the window changes, not after: see the constructor.
+        StopDirect();
         if (_window.Fullscreened) _window.Unfullscreen();
         else _window.Fullscreen();
+    }
+
+    private void StopDirect()
+    {
+        if (_direct != 0) GLib.Functions.SourceRemove(_direct);
+        _direct = 0;
+        _frame.Enabled = Gtk.GraphicsOffloadEnabled.Disabled;
+    }
+
+    /// <summary>Straight to the screen once full screen has settled.</summary>
+    private void DirectSoon()
+    {
+        StopDirect();
+        if (!_window.Fullscreened) return;
+        _direct = GLib.Functions.TimeoutAdd(0, 1000, () =>
+        {
+            _direct = 0;
+            if (_closed || !_window.Fullscreened) return false;
+            _frame.Enabled = Gtk.GraphicsOffloadEnabled.Enabled;
+            Console.WriteLine("viewer: straight to the screen");
+            return false;
+        });
     }
 
     private void ShowControl()
@@ -193,6 +227,12 @@ internal sealed class ViewerWindow
         // GNOME sees no input while the phone has it, so it would blank the screen mid-use.
         _inhibit = _app.Inhibit(_window, Gtk.ApplicationInhibitFlags.Idle, "Showing the phone's screen");
         Start(hardware: true);
+        _watch = GLib.Functions.TimeoutAddSeconds(0, 5, () =>
+        {
+            var (device, sink, shown) = _pipeline?.Frames ?? default;
+            (_before, _last) = (_last, (device, sink, shown, _drawn));
+            return true;
+        });
         if (fullScreen) _window.Fullscreen();
         _window.Present();
     }
@@ -200,6 +240,7 @@ internal sealed class ViewerWindow
     private void Start(bool hardware)
     {
         StopVideo();
+        _before = _last = (0, 0, 0, _drawn);
         var wanted = _settings().CaptureDevice;
         var devices = CaptureDevices.Find();
         var device = devices.FirstOrDefault(found => found.Name == wanted) ?? (wanted is null ? devices.FirstOrDefault() : null);
@@ -240,6 +281,17 @@ internal sealed class ViewerWindow
                     RetrySoon();
                 }
             };
+            _pipeline.Stalled += () =>
+            {
+                var seen = _pipeline?.Frames.Shown > 0;
+                Console.Error.WriteLine($"viewer: the picture froze, {Flow()}");
+                if (seen) Start(hardware);
+                else
+                {
+                    Say("No picture", "The capture device isn't sending anything.");
+                    RetrySoon();
+                }
+            };
             _picture.SetPaintable(_pipeline.Paintable);
             _stack.VisibleChildName = "picture";
             _pipeline.Play();
@@ -252,6 +304,15 @@ internal sealed class ViewerWindow
             return;
         }
         if (_settings().Sound && device is not null) _ = StartSoundAsync(device);
+    }
+
+    /// <summary>Where frames got to lately, to tell a stopped device from a stuck screen.</summary>
+    private string Flow()
+    {
+        if (_pipeline is null) return "no picture";
+        var (device, sink, shown) = _pipeline.Frames;
+        return $"frames in the last 5 to 10 s: {device - _before.Device} from the device, {sink - _before.Sink} at the sink, "
+               + $"{shown - _before.Shown} in GTK, {_drawn - _before.Drawn} drawn";
     }
 
     /// <summary>A moving test picture in place of a device, set by --test-picture.</summary>
@@ -299,6 +360,9 @@ internal sealed class ViewerWindow
     {
         if (_closed) return;
         _closed = true;
+        Console.WriteLine($"viewer: closed, {Flow()}");
+        StopDirect();
+        if (_watch != 0) GLib.Functions.SourceRemove(_watch);
         _input.Cancel();
         _service.Changed -= ShowControl;
         if (_retry != 0) GLib.Functions.SourceRemove(_retry);

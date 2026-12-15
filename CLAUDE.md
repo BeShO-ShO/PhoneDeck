@@ -92,8 +92,9 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 - Never copy a Tmds.DBus `MessageWriter`; pass it by `ref`. A copy returns its buffer twice and
   corrupts a later message.
 - Gir.Core 0.8 throws on `EventControllerLegacy.OnEvent`. `PictureInput` connects that signal in C.
-- Don't put the viewer's picture in a `Gtk.GraphicsOffload`: on the Surface Go 3 it went black around
-  full-screen changes. The headless tests don't show that, because they drive no real screen.
+- The viewer's `Gtk.GraphicsOffload` is on only in steady full screen, and must never use
+  `BlackBackground`: GTK 4.24 left that black layer over the picture after leaving full screen.
+  `GDK_DEBUG=offload` shows why a frame isn't offloaded.
 - Windows and Fedora share the Surface Go 3's radio address but not its bond keys, so a phone
   paired on one OS must re-pair on the other.
 
