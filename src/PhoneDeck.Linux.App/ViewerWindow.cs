@@ -208,7 +208,9 @@ internal sealed class ViewerWindow
         _direct = GLib.Functions.TimeoutAdd(0, 1000, () =>
         {
             _direct = 0;
-            if (_closed || !_window.Fullscreened) return false;
+            // Not for the wireless stream: GTK kept its layer at full-screen size, frozen, after
+            // leaving full screen, even when it was turned on only once the picture showed.
+            if (_closed || !_window.Fullscreened || _stack.VisibleChildName != "picture" || _wireless is not null) return false;
             _frame.Enabled = Gtk.GraphicsOffloadEnabled.Enabled;
             Console.WriteLine("viewer: straight to the screen");
             return false;
@@ -281,9 +283,7 @@ internal sealed class ViewerWindow
                 Say("No picture", "The phone isn't sending anything. Is it still casting?");
                 RetrySoon();
             };
-            _picture.SetPaintable(_pipeline.Paintable);
-            _stack.VisibleChildName = "picture";
-            _pipeline.Play();
+            ShowPicture(_pipeline);
             Console.WriteLine("viewer: wireless");
         }
         catch (Exception ex) when (ex is GLib.GException or InvalidOperationException)
@@ -353,9 +353,7 @@ internal sealed class ViewerWindow
                     RetrySoon();
                 }
             };
-            _picture.SetPaintable(_pipeline.Paintable);
-            _stack.VisibleChildName = "picture";
-            _pipeline.Play();
+            ShowPicture(_pipeline);
             Console.WriteLine($"viewer: {(TestSource is null ? device?.Name : "test picture")}, {_format}");
         }
         catch (Exception ex) when (ex is GLib.GException or InvalidOperationException)
@@ -391,7 +389,22 @@ internal sealed class ViewerWindow
         _message.Title = title;
         _message.Description = GLib.Functions.MarkupEscapeText(text, -1);
         _message.IconName = "video-display-symbolic";
+        StopDirect();
         _stack.VisibleChildName = "message";
+    }
+
+    /// <summary>
+    /// Shows a new picture. Straight-to-screen goes off first and only comes back once the picture
+    /// is on screen: turned on while the message page showed, GTK kept that layer at full-screen
+    /// size after leaving full screen, frozen (wireless, 2026-12-21).
+    /// </summary>
+    private void ShowPicture(CapturePipeline pipeline)
+    {
+        StopDirect();
+        _picture.SetPaintable(pipeline.Paintable);
+        _stack.VisibleChildName = "picture";
+        pipeline.Play();
+        DirectSoon();
     }
 
     private void RetrySoon()
