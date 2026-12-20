@@ -1,0 +1,56 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  The interface between PhoneDeck and an optional wireless cast add-on.
+
+  An add-on is a separate program that installs a D-Bus session service with this bus name, so
+  that D-Bus starts it on demand:
+
+    bus name   io.github.beshosho.PhoneDeck.Wireless   (session bus)
+    path       /io/github/beshosho/PhoneDeck/Wireless
+
+  PhoneDeck's service looks for the name among the session bus's activatable names when it starts
+  (ListActivatableNames) and reports it as WirelessAddon in GetStatus. Only then does the app offer
+  Wireless. The app calls Start when the person chooses Wireless and Stop when the phone's screen
+  is closed. An add-on stops by itself when its caller leaves the bus.
+
+  While a phone casts, the add-on delivers the picture to PhoneDeck as an MPEG transport stream
+  (H.264 video, optionally AAC sound) sent over UDP to the loopback address it names, for example
+  udp://127.0.0.1:41000. PhoneDeck plays that with its usual viewer. Keyboard, mouse and touch keep
+  going over Bluetooth, as with a capture device.
+-->
+<node>
+  <interface name="io.github.beshosho.PhoneDeck.Wireless1">
+
+    <!--
+      Start: make this PC visible to phones as a display, and accept the first phone that casts.
+      name: what the phone should show. Empty means the add-on picks (normally the PC's name).
+      Fails with io.github.beshosho.PhoneDeck.Wireless1.Error and a message a person can read,
+      for example when the add-on's licence has ended or the PC needs restarting first.
+    -->
+    <method name="Start">
+      <arg name="name" type="s" direction="in"/>
+    </method>
+
+    <!-- Stop: end any cast and stop being visible. Does nothing when already stopped. -->
+    <method name="Stop"/>
+
+    <!--
+      GetState and StateChanged:
+        state    off | waiting | connecting | playing | error
+        stream   while playing, the stream's address (udp://127.0.0.1:PORT, MPEG-TS); else empty
+        message  a sentence for the person: what to do next, or what went wrong; may be empty
+    -->
+    <method name="GetState">
+      <arg name="state" type="s" direction="out"/>
+      <arg name="stream" type="s" direction="out"/>
+      <arg name="message" type="s" direction="out"/>
+    </method>
+    <signal name="StateChanged">
+      <arg name="state" type="s"/>
+      <arg name="stream" type="s"/>
+      <arg name="message" type="s"/>
+    </signal>
+
+  </interface>
+</node>

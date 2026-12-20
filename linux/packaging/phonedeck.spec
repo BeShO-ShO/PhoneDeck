@@ -37,6 +37,9 @@ BuildRequires:  dotnet-sdk-10.0
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 BuildRequires:  systemd-rpm-macros
+# The add-on for NetworkManager, which the optional wireless cast add-on needs.
+BuildRequires:  gcc
+BuildRequires:  pkgconfig(gio-2.0)
 
 Requires:       dotnet-runtime-10.0
 Requires:       bluez
@@ -81,6 +84,8 @@ for project in PhoneDeck.Linux.Service PhoneDeck.Linux.App; do
     -p:PublishReadyToRun=true -p:DebugType=none -p:PhoneDeckVersion=%{app_shown} \
     -o out --verbosity quiet
 done
+gcc %{optflags} -fPIC -shared %{build_ldflags} -o out/phonedeck-nm-p2p.so \
+  linux/nm-addon/phonedeck-nm-p2p.c $(pkg-config --cflags --libs gio-2.0) -ldl
 
 %install
 mkdir -p %{buildroot}%{lib} %{buildroot}%{_bindir}
@@ -90,11 +95,12 @@ chmod 755 %{buildroot}%{lib}/phonedeck %{buildroot}%{lib}/phonedeck-service
 ln -s ../%{_lib}/phonedeck/phonedeck %{buildroot}%{_bindir}/phonedeck
 ln -s ../%{_lib}/phonedeck/phonedeck-service %{buildroot}%{_bindir}/phonedeck-service
 cd linux/packaging
-sed -i 's|@LIB@|%{lib}|' phonedeck.service %{id}.desktop
+sed -i 's|@LIB@|%{lib}|' phonedeck.service %{id}.desktop 70-phonedeck-p2p.conf
 install -Dpm644 phonedeck.service -t %{buildroot}%{_userunitdir}
 install -Dpm644 70-phonedeck.preset -t %{buildroot}%{_userpresetdir}
 install -Dpm644 %{id}.Service.service -t %{buildroot}%{_datadir}/dbus-1/services
 install -Dpm644 70-phonedeck.rules -t %{buildroot}%{_udevrulesdir}
+install -Dpm644 70-phonedeck-p2p.conf -t %{buildroot}%{_unitdir}/NetworkManager.service.d
 install -Dpm644 %{id}.metainfo.xml -t %{buildroot}%{_metainfodir}
 install -Dpm644 phonedeck-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/apps/%{id}.png
 desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{id}.desktop
@@ -104,6 +110,9 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{id}.metainfo
 
 %post
 %systemd_user_post phonedeck.service
+# The add-on for NetworkManager loads when NetworkManager next starts, usually at the next restart
+# of the PC. Restarting it here would drop the network in the middle of an install.
+systemctl daemon-reload >/dev/null 2>&1 || :
 # Applies the rule to the keyboards that are already plugged in.
 udevadm control --reload >/dev/null 2>&1 || :
 udevadm trigger --subsystem-match=input --action=change >/dev/null 2>&1 || :
@@ -116,6 +125,7 @@ fi
 
 %postun
 %systemd_user_postun phonedeck.service
+systemctl daemon-reload >/dev/null 2>&1 || :
 
 %posttrans
 # After an update, "(deleted)" marks a service that still runs the old program.
@@ -130,6 +140,8 @@ fi
 %{_userunitdir}/phonedeck.service
 %{_userpresetdir}/70-phonedeck.preset
 %{_udevrulesdir}/70-phonedeck.rules
+%dir %{_unitdir}/NetworkManager.service.d
+%{_unitdir}/NetworkManager.service.d/70-phonedeck-p2p.conf
 %{_datadir}/dbus-1/services/%{id}.Service.service
 %{_datadir}/applications/%{id}.desktop
 %{_metainfodir}/%{id}.metainfo.xml

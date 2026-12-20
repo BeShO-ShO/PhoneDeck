@@ -38,3 +38,33 @@ public class PipelineTests
     public void WithoutTheGpuNothingNeedsVaapi() =>
         Assert.DoesNotContain("va", CapturePipeline.Describe("src", Jpeg, PictureRange.Auto, gpu: false).Replace("value", ""));
 }
+
+public class WirelessStreamTests
+{
+    [Theory]
+    [InlineData("udp://127.0.0.1:41000", 41000)]
+    [InlineData("udp://127.0.0.1:1", 1)]
+    [InlineData("udp://127.0.0.1:65536", null)]
+    [InlineData("udp://127.0.0.1:0", null)]
+    [InlineData("udp://192.168.1.5:41000", null)]
+    [InlineData("udp://127.0.0.1:41000 ! filesrc", null)]
+    [InlineData("udp://127.0.0.1:-5", null)]
+    [InlineData("unix:///tmp/x", null)]
+    [InlineData("", null)]
+    public void OnlyLoopbackUdpIsPlayed(string address, int? port) => Assert.Equal(port, CapturePipeline.StreamPort(address));
+
+    [Theory]
+    [InlineData("va", "vah264dec ! vapostproc")]
+    [InlineData("openh264", "openh264dec ! videoconvert")]
+    [InlineData("avdec", "avdec_h264 ! videoconvert")]
+    public void StreamPipelineDecodesH264FromTheLoopback(string decoder, string expected)
+    {
+        var pipeline = CapturePipeline.DescribeStream(41000, decoder);
+        Assert.StartsWith("udpsrc address=127.0.0.1 port=41000 ", pipeline);
+        Assert.Contains("tsdemux", pipeline);
+        Assert.Contains(expected, pipeline);
+        Assert.Contains("queue name=newest", pipeline);
+        Assert.EndsWith("gtk4paintablesink name=picture sync=false", pipeline);
+        Assert.DoesNotContain("leaky", pipeline); // every H.264 frame is needed for the next
+    }
+}

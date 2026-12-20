@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PhoneDeck.Linux;
 
 /// <summary>How the phone's screen is shown: in PhoneDeck's viewer, or on a monitor of its own.</summary>
-public enum ScreenRoute { CaptureDevice, KeyboardOnly }
+public enum ScreenRoute { CaptureDevice, KeyboardOnly, Wireless }
 
 /// <summary>
 /// Settings shared by the service and the window, in ~/.config/phonedeck/settings.json. The window

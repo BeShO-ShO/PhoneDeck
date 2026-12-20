@@ -10,6 +10,8 @@ internal sealed class ViewerWindow
     private readonly Gtk.Application _app;
     private readonly ServiceClient _service;
     private readonly Func<Settings> _settings;
+    private readonly WirelessClient? _wireless;
+    private string? _stream;
     private readonly Gtk.Picture _picture = Gtk.Picture.New();
     private readonly Gtk.GraphicsOffload _frame = Gtk.GraphicsOffload.New(null);
     private uint _direct;
@@ -34,9 +36,11 @@ internal sealed class ViewerWindow
     public event Action? Closed;
     public Adw.ApplicationWindow Window => _window;
 
-    public ViewerWindow(Gtk.Application app, ServiceClient service, Func<Settings> settings)
+    /// <param name="wireless">Shows the wireless add-on's stream in place of a capture device.</param>
+    public ViewerWindow(Gtk.Application app, ServiceClient service, Func<Settings> settings, WirelessClient? wireless = null)
     {
-        (_app, _service, _settings) = (app, service, settings);
+        (_app, _service, _settings, _wireless) = (app, service, settings, wireless);
+        if (_wireless is not null) _wireless.Changed += WirelessChanged;
         _window = Adw.ApplicationWindow.New(app);
         _window.Title = "Phone screen";
         _window.SetDefaultSize(1100, 720);
@@ -237,10 +241,67 @@ internal sealed class ViewerWindow
         _window.Present();
     }
 
+    private void WirelessChanged()
+    {
+        if (_closed || _wireless is null) return;
+        var state = _wireless.State;
+        if (state.Playing && state.Stream == _stream && _pipeline is not null) return;
+        Start(hardware: true);
+    }
+
+    /// <summary>The add-on's stream, or what to do until there is one.</summary>
+    private void StartWireless(bool hardware)
+    {
+        var state = _wireless!.State;
+        _stream = state.Playing ? state.Stream : null;
+        if (_stream is null)
+        {
+            Say(state.State switch
+                {
+                    "connecting" => "The phone is connecting",
+                    "error" => "Wireless isn't working",
+                    "off" => "Starting wireless",
+                    _ => "Waiting for the phone",
+                },
+                state.Message.Length > 0 ? state.Message : "On the phone, open Smart View or DeX and choose this PC.");
+            return;
+        }
+        try
+        {
+            _pipeline = CapturePipeline.ForStream(_stream, hardware);
+            _pipeline.Failed += reason =>
+            {
+                Console.Error.WriteLine($"viewer: wireless: {reason}");
+                if (hardware) Start(hardware: false);
+                else Say("The picture stopped", reason);
+            };
+            _pipeline.Stalled += () =>
+            {
+                Console.Error.WriteLine($"viewer: wireless picture froze, {Flow()}");
+                Say("No picture", "The phone isn't sending anything. Is it still casting?");
+                RetrySoon();
+            };
+            _picture.SetPaintable(_pipeline.Paintable);
+            _stack.VisibleChildName = "picture";
+            _pipeline.Play();
+            Console.WriteLine("viewer: wireless");
+        }
+        catch (Exception ex) when (ex is GLib.GException or InvalidOperationException)
+        {
+            Console.Error.WriteLine($"viewer: wireless: {ex.Message}");
+            Say("The picture can't be shown", ex.Message);
+        }
+    }
+
     private void Start(bool hardware)
     {
         StopVideo();
         _before = _last = (0, 0, 0, _drawn);
+        if (_wireless is not null)
+        {
+            StartWireless(hardware);
+            return;
+        }
         var wanted = _settings().CaptureDevice;
         var devices = CaptureDevices.Find();
         var device = devices.FirstOrDefault(found => found.Name == wanted) ?? (wanted is null ? devices.FirstOrDefault() : null);
@@ -365,6 +426,7 @@ internal sealed class ViewerWindow
         if (_watch != 0) GLib.Functions.SourceRemove(_watch);
         _input.Cancel();
         _service.Changed -= ShowControl;
+        if (_wireless is not null) _wireless.Changed -= WirelessChanged;
         if (_retry != 0) GLib.Functions.SourceRemove(_retry);
         if (_away != 0) GLib.Functions.SourceRemove(_away);
         if (_inhibit != 0) _app.Uninhibit(_inhibit);

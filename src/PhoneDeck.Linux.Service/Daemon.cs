@@ -24,6 +24,7 @@ internal sealed class Daemon : IServiceActions
     private string _lastStatus = "";
     private uint _notification;
     private uint _inhibitor;
+    private bool _wirelessAddon;
 
     public Daemon()
     {
@@ -71,6 +72,7 @@ internal sealed class Daemon : IServiceActions
             return 3;
         }
 
+        _wirelessAddon = await FindWirelessAddonAsync();
         Apply();
         _input.Start();
         _peripheral.Start();
@@ -113,7 +115,20 @@ internal sealed class Daemon : IServiceActions
         ["CapsLock"] = _peripheral.CapsLockOn,
         ["HasKeyboard"] = _input.HasKeyboard,
         ["Hotkey"] = _settings.Hotkey,
+        ["WirelessAddon"] = _wirelessAddon,
     };
+
+    /// <summary>Whether a wireless cast add-on is installed: D-Bus can start its session service.</summary>
+    private async Task<bool> FindWirelessAddonAsync()
+    {
+        try
+        {
+            var found = (await _session.ListActivatableServicesAsync()).Contains(WirelessAddon.BusName);
+            if (found) Write("[service] the wireless cast add-on is installed");
+            return found;
+        }
+        catch (DBusErrorReplyException) { return false; }
+    }
 
     public string[] Log() => _lines.ToArray();
     public void GivePhone() => _input.Post(_input.Router.ToPhone);
@@ -161,6 +176,12 @@ internal sealed class Daemon : IServiceActions
         _settings = Settings.Load();
         Apply();
         StatusChanged();
+        // An add-on installed since the service started shows up without a restart.
+        _ = Task.Run(async () =>
+        {
+            _wirelessAddon = await FindWirelessAddonAsync();
+            StatusChanged();
+        });
     }
 
     // --- Telling others ---------------------------------------------------------------------

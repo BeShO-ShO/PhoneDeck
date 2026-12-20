@@ -32,9 +32,24 @@ internal sealed partial class CapturePipeline : IDisposable
 
     /// <param name="hardwareDecoding">False retries with the CPU when the GPU's JPEG decoder fails.</param>
     public CapturePipeline(string source, CaptureFormat format, PictureRange range, bool hardwareDecoding)
+        : this(Describe(source, format, range,
+            hardwareDecoding && Gst.ElementFactory.Find("vajpegdec") is not null && Gst.ElementFactory.Find("vapostproc") is not null))
     {
-        _pipeline = (Gst.Pipeline)Gst.Functions.ParseLaunch(Describe(source, format, range,
-            hardwareDecoding && Gst.ElementFactory.Find("vajpegdec") is not null && Gst.ElementFactory.Find("vapostproc") is not null));
+    }
+
+    /// <summary>A wireless add-on's stream (docs/wireless-addon.xml) in place of a capture device.</summary>
+    public static CapturePipeline ForStream(string address, bool hardwareDecoding)
+    {
+        var port = StreamPort(address) ?? throw new InvalidOperationException($"The add-on's stream address isn't one PhoneDeck plays: {address}");
+        var decoder = hardwareDecoding && Gst.ElementFactory.Find("vah264dec") is not null && Gst.ElementFactory.Find("vapostproc") is not null ? "va"
+            : Gst.ElementFactory.Find("openh264dec") is not null ? "openh264"
+            : "avdec";
+        return new CapturePipeline(DescribeStream(port, decoder));
+    }
+
+    private CapturePipeline(string description)
+    {
+        _pipeline = (Gst.Pipeline)Gst.Functions.ParseLaunch(description);
         var sink = _pipeline.GetByName("picture") ?? throw new InvalidOperationException("No video sink.");
         using var value = new GObject.Value();
         sink.GetProperty("paintable", value);
@@ -106,6 +121,36 @@ internal sealed partial class CapturePipeline : IDisposable
 
     public static string Source(string node) => $"v4l2src device={node} do-timestamp=true";
 
+    // The GPU also turns the picture into RGB. Left to GTK, the conversion took a whole core.
+    private const string Rgb = "vapostproc ! video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=AR24:0x0100000000000002,colorimetry=sRGB ! ";
+
+    /// <summary>The UDP port of a loopback stream address, udp://127.0.0.1:PORT; null for anything else.</summary>
+    internal static int? StreamPort(string address)
+    {
+        const string prefix = "udp://127.0.0.1:";
+        return address.StartsWith(prefix, StringComparison.Ordinal)
+               && int.TryParse(address[prefix.Length..], System.Globalization.NumberStyles.None, null, out var port)
+               && port is > 0 and < 65536 ? port : null;
+    }
+
+    /// <param name="decoder">va (the GPU), openh264 or avdec.</param>
+    internal static string DescribeStream(int port, string decoder)
+    {
+        // Only the add-on on this PC can reach a loopback address. The video is H.264 in MPEG-TS;
+        // its sound, if any, is left out for now.
+        var source = $"udpsrc address=127.0.0.1 port={port} buffer-size=2097152 caps=\"video/mpegts,systemstream=(boolean)true,packetsize=(int)188\" ! "
+                     + "tsdemux latency=0 ! h264parse ! ";
+        // Every frame is needed to decode the next, so this queue keeps them all; it counts them.
+        const string count = "queue name=newest max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! ";
+        var decode = decoder switch
+        {
+            "va" => $"vah264dec ! {Rgb}",
+            "openh264" => "openh264dec ! videoconvert ! ",
+            _ => "avdec_h264 ! videoconvert ! ",
+        };
+        return $"{source}{count}{decode}gtk4paintablesink name=picture sync=false";
+    }
+
     internal static string Describe(string source, CaptureFormat format, PictureRange range, bool gpu)
     {
         var size = $"width={format.Width},height={format.Height},framerate={format.RateNumerator}/{format.RateDenominator}";
@@ -123,8 +168,7 @@ internal sealed partial class CapturePipeline : IDisposable
         var color = CaptureColor.Choose(format.Pixels, format.Height, null, null, range);
         var matrix = color.Bt709 ? "3:5:1" : "4:16:4";
         var label = $"capssetter caps=\"{(jpeg ? "image/jpeg" : "video/x-raw")},colorimetry=(string){(color.FullRange ? 1 : 2)}:{matrix}\" ! ";
-        // The GPU also turns the picture into RGB. Left to GTK, the conversion took a whole core.
-        const string rgb = "vapostproc ! video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=AR24:0x0100000000000002,colorimetry=sRGB ! ";
+        const string rgb = Rgb;
         var decode = !jpeg ? "" : gpu ? $"jpegparse ! {label}vajpegdec ! {rgb}" : $"{label}jpegdec ! ";
         // Raw frames take the same way through the GPU, so GTK has nothing left to do.
         var levels = jpeg ? "" : gpu ? $"{label}{rgb}" : label;

@@ -5,7 +5,7 @@ namespace PhoneDeck.Linux.App;
 
 /// <summary>What the service last said about itself.</summary>
 internal sealed record ServiceStatus(bool Running, bool PhoneHasControl, bool Ready, string[] Phones,
-    string Bluetooth, bool Pairing, bool CapsLock, bool HasKeyboard)
+    string Bluetooth, bool Pairing, bool CapsLock, bool HasKeyboard, bool WirelessAddon = false)
 {
     public static readonly ServiceStatus Stopped = new(false, false, false, [], "", false, false, true);
 
@@ -15,7 +15,7 @@ internal sealed record ServiceStatus(bool Running, bool PhoneHasControl, bool Re
         string Text(string name) => values.TryGetValue(name, out var value) ? value.GetString() : "";
         return new(true, Text("Control") == "phone", Flag("Ready"),
             values.TryGetValue("Phones", out var phones) ? phones.GetArray<string>() : [],
-            Text("Bluetooth"), Flag("Pairing"), Flag("CapsLock"), Flag("HasKeyboard"));
+            Text("Bluetooth"), Flag("Pairing"), Flag("CapsLock"), Flag("HasKeyboard"), Flag("WirelessAddon"));
     }
 }
 

@@ -85,7 +85,10 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 ## Linux
 
 - The Linux target is Fedora with GNOME on Wayland on the Surface Go 3 only. The wireless cast
-  is out of scope there for now.
+  on Linux is a separate closed add-on, not part of this repo. Here there are only its hooks
+  (`docs/wireless-addon.xml`, the service's `WirelessAddon`, the viewer's stream mode) and
+  `linux/nm-addon`, which stays MIT because it runs inside NetworkManager. Never add the add-on's
+  code, its packaging or GPL code to this repo.
 - Core targets both `net8.0-windows` and plain `net8.0`. The plain build leaves out the files that
   call Windows (listed in its csproj). Keep new pure logic out of those files so it runs on both.
   The Linux projects are `net10.0`, from Fedora's `dotnet-sdk-10.0`.

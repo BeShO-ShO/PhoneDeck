@@ -70,7 +70,7 @@ jobs:
       - name: Install what the package needs to build
         run: >
           dnf install -y git rpm-build dotnet-sdk-10.0 desktop-file-utils
-          libappstream-glib systemd-rpm-macros
+          libappstream-glib systemd-rpm-macros gcc glib2-devel dbus-daemon dbus-tools
 
       # All of history and the tags, which the version comes from.
       - uses: actions/checkout@v4
@@ -86,6 +86,9 @@ jobs:
         run: |
           dnf install -y artifacts/*.rpm
           rpm -V phonedeck
+
+      - name: Test the add-on for NetworkManager
+        run: linux/nm-addon/test.sh /usr/lib64/phonedeck/phonedeck-nm-p2p.so
 
       - uses: actions/upload-artifact@v4
         with:

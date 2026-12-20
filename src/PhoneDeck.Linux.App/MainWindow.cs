@@ -23,6 +23,9 @@ internal sealed class MainWindow
     private readonly Gtk.TextView _log = Gtk.TextView.New();
     private Settings _settings = Settings.Load();
     private ViewerWindow? _viewer;
+    private WirelessClient? _wireless;
+    private Adw.ActionRow? _wirelessChoice;
+    private readonly Adw.ActionRow _wirelessInfo = Adw.ActionRow.New();
 
     public Adw.ApplicationWindow Window => _window;
 
@@ -98,14 +101,28 @@ internal sealed class MainWindow
         route.Title = "Show the phone's screen with";
         var capture = Choice("Capture device", "The phone's video output through a USB capture device, shown on this PC", _settings.Route == ScreenRoute.CaptureDevice, null);
         var keyboard = Choice("Keyboard and mouse only", "For DeX on a separate monitor or TV", _settings.Route == ScreenRoute.KeyboardOnly, capture.Check);
-        capture.Check.OnToggled += (check, _) =>
+        var wireless = Choice("Wireless", "The phone casts its screen to this PC over Wi-Fi, through the wireless add-on", _settings.Route == ScreenRoute.Wireless, capture.Check);
+        void Chose(Gtk.CheckButton check, ScreenRoute chosen)
         {
-            Change(_settings with { Route = check.Active ? ScreenRoute.CaptureDevice : ScreenRoute.KeyboardOnly });
+            if (!check.Active) return;
+            Change(_settings with { Route = chosen });
             ShowStatus();
             ShowShortcuts();
-        };
+        }
+        capture.Check.OnToggled += (check, _) => Chose(check, ScreenRoute.CaptureDevice);
+        keyboard.Check.OnToggled += (check, _) => Chose(check, ScreenRoute.KeyboardOnly);
+        wireless.Check.OnToggled += (check, _) => Chose(check, ScreenRoute.Wireless);
+        _wirelessChoice = wireless.Row;
+        // Without the add-on, a pointer to it in place of the choice.
+        _wirelessInfo.Title = "Wireless (add-on)";
+        _wirelessInfo.Subtitle = "Cast the phone's screen over Wi-Fi, without a capture device";
+        var learn = Gtk.LinkButton.NewWithLabel(WirelessAddon.InfoUrl, "Learn more");
+        learn.Valign = Gtk.Align.Center;
+        _wirelessInfo.AddSuffix(learn);
         route.Add(capture.Row);
         route.Add(keyboard.Row);
+        route.Add(wireless.Row);
+        route.Add(_wirelessInfo);
         page.Add(route);
 
         _device.Title = "Capture device";
@@ -299,8 +316,11 @@ internal sealed class MainWindow
         _pair.Sensitive = status.Bluetooth == "on";
         _pairRow.Subtitle = status.Pairing ? "Choose this PC in the phone's Bluetooth settings now" : "Only needed once for each phone";
 
-        var picture = _settings.Route == ScreenRoute.CaptureDevice;
-        _pictureGroup.Visible = picture;
+        var route = Route();
+        var picture = route != ScreenRoute.KeyboardOnly;
+        if (_wirelessChoice is not null) _wirelessChoice.Visible = status.WirelessAddon;
+        _wirelessInfo.Visible = !status.WirelessAddon;
+        _pictureGroup.Visible = route == ScreenRoute.CaptureDevice;
         _launch.Label = status.PhoneHasControl ? "Back to this PC" : picture ? "Launch DeX" : $"Control the phone  ({_settings.Hotkey})";
         _launch.Sensitive = status.Ready || picture;
 
@@ -312,6 +332,10 @@ internal sealed class MainWindow
         _banner.ButtonLabel = !status.Running ? "Start" : null;
         _banner.Revealed = _banner.Title.Length > 0;
     }
+
+    /// <summary>The chosen way to show the phone; Wireless only while the add-on is installed.</summary>
+    private ScreenRoute Route() =>
+        _settings.Route == ScreenRoute.Wireless && !_service.Status.WirelessAddon ? ScreenRoute.CaptureDevice : _settings.Route;
 
     private void BannerAction()
     {
@@ -332,7 +356,7 @@ internal sealed class MainWindow
         foreach (var row in _shortcutRows) _shortcuts.Remove(row);
         _shortcutRows.Clear();
         foreach (var shortcut in ShortcutList.Build(_settings.Hotkey, _settings.ClickGivesControl, _settings.CtrlAltTapReturns,
-                     _settings.CopilotKeyReturns, _settings.TouchOutsideReturns, builtInViewer: true, hasPicture: _settings.Route == ScreenRoute.CaptureDevice))
+                     _settings.CopilotKeyReturns, _settings.TouchOutsideReturns, builtInViewer: true, hasPicture: Route() != ScreenRoute.KeyboardOnly))
         {
             var row = Adw.ActionRow.New();
             row.Title = GLib.Functions.MarkupEscapeText(shortcut.Keys, -1);
@@ -367,16 +391,19 @@ internal sealed class MainWindow
             _service.Call("GiveBack");
             return;
         }
-        if (_settings.Route == ScreenRoute.CaptureDevice)
+        if (Route() != ScreenRoute.KeyboardOnly)
         {
             if (_viewer is null)
             {
-                _viewer = new ViewerWindow(_app, _service, () => _settings);
+                var wireless = Route() == ScreenRoute.Wireless ? _wireless ??= new WirelessClient() : null;
+                _viewer = new ViewerWindow(_app, _service, () => _settings, wireless);
                 _viewer.Closed += () =>
                 {
                     _viewer = null;
+                    if (wireless is not null) _ = wireless.StopAsync();
                     _window.Present();
                 };
+                if (wireless is not null) _ = wireless.StartAsync("");
                 _viewer.Open(fullScreen: !Snapshots.Active);
                 _window.Visible = false; // so it never covers the picture; it returns with the viewer closed
             }

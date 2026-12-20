@@ -86,6 +86,22 @@ phone; if the picture stays black, reconnect the phone's cable.
 
 To look at the viewer without a capture device: `phonedeck --test-picture --launch`.
 
+## Wireless (add-on)
+
+PhoneDeck itself shows the phone through a capture device. A separate, optional add-on can let
+the phone cast over Wi-Fi instead. PhoneDeck only provides the hooks for it:
+
+- `docs/wireless-addon.xml` is the D-Bus interface an add-on serves on the session bus. The
+  service reports `WirelessAddon` when D-Bus can start one, and only then does the app offer
+  Wireless; otherwise it shows "Wireless (add-on)" with a link. The viewer plays the stream the
+  add-on names (MPEG-TS over UDP on 127.0.0.1).
+- `linux/nm-addon` is a small library the RPM loads into NetworkManager
+  (`NetworkManager.service.d/70-phonedeck-p2p.conf`). NetworkManager always lets the other side
+  run a Wi-Fi Direct link, which crashes the Surface Go 3's Intel card when a phone casts. For
+  connections that say this PC is a display, the library asks for GO intent 15 instead, so the
+  PC runs the link. Nothing else changes. It loads when NetworkManager next starts, normally at
+  the next restart of the PC. `linux/nm-addon/test.sh` tests it.
+
 ## The spike
 
 `spike/phonedeck_spike.py` makes the PC a Bluetooth LE HID device with **exactly the Windows GATT

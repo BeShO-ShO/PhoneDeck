@@ -5,7 +5,7 @@
 #   linux/build-rpm.sh v1.8.0    that version
 #
 # Needs: sudo dnf install git rpm-build dotnet-sdk-10.0 desktop-file-utils libappstream-glib \
-#            systemd-rpm-macros
+#            systemd-rpm-macros gcc glib2-devel
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
