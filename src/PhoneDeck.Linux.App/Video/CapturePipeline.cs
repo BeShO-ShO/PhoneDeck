@@ -140,15 +140,17 @@ internal sealed partial class CapturePipeline : IDisposable
         // its sound, if any, is left out for now.
         var source = $"udpsrc address=127.0.0.1 port={port} buffer-size=2097152 caps=\"video/mpegts,systemstream=(boolean)true,packetsize=(int)188\" ! "
                      + "tsdemux latency=0 ! h264parse ! ";
-        // Every frame is needed to decode the next, so this queue keeps them all; it counts them.
-        const string count = "queue name=newest max-size-buffers=0 max-size-bytes=0 max-size-time=1000000000 ! ";
         var decode = decoder switch
         {
             "va" => $"vah264dec ! {Rgb}",
             "openh264" => "openh264dec ! videoconvert ! ",
             _ => "avdec_h264 ! videoconvert ! ",
         };
-        return $"{source}{count}{decode}gtk4paintablesink name=picture sync=false";
+        // No buffer before the decoder: every H.264 frame is needed for the next, so they all go
+        // straight through. After it, only the newest decoded picture waits for GTK; an older one
+        // is dropped rather than shown late. The queue also counts frames.
+        const string newest = "queue name=newest max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! ";
+        return $"{source}{decode}{newest}gtk4paintablesink name=picture sync=false";
     }
 
     internal static string Describe(string source, CaptureFormat format, PictureRange range, bool gpu)

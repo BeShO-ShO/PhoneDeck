@@ -63,8 +63,9 @@ public class WirelessStreamTests
         Assert.StartsWith("udpsrc address=127.0.0.1 port=41000 ", pipeline);
         Assert.Contains("tsdemux", pipeline);
         Assert.Contains(expected, pipeline);
-        Assert.Contains("queue name=newest", pipeline);
-        Assert.EndsWith("gtk4paintablesink name=picture sync=false", pipeline);
-        Assert.DoesNotContain("leaky", pipeline); // every H.264 frame is needed for the next
+        // Nothing waits before the decoder; after it, only the newest picture.
+        Assert.True(pipeline.IndexOf(expected, StringComparison.Ordinal) < pipeline.IndexOf("queue name=newest", StringComparison.Ordinal));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(pipeline, "queue "));
+        Assert.EndsWith("queue name=newest max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! gtk4paintablesink name=picture sync=false", pipeline);
     }
 }
