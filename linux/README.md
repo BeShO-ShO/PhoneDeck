@@ -68,6 +68,11 @@ session bus as `io.github.beshosho.PhoneDeck.Service`. Settings are in
 | `back`, `home`, `recents`, `split` | Android navigation |
 | `type "text"` | Types on the phone. Without a focused text field, the keys act as shortcuts |
 
+If the phone won't connect, or it shows as connected but the keyboard and mouse don't work, press
+**Restart** beside "Restart Bluetooth service" on the app's Home page, or run
+`systemctl --user restart phonedeck`. It restarts only PhoneDeck's service, keeps the pairing, and
+needs no password. The phone can take up to a minute to reconnect.
+
 ## The viewer
 
 It reads the USB capture device with GStreamer, decodes JPEG on the GPU, and falls back to the

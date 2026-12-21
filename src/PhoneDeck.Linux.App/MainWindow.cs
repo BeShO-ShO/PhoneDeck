@@ -16,6 +16,8 @@ internal sealed class MainWindow
     private readonly Adw.Banner _banner = Adw.Banner.New("");
     private readonly Adw.ActionRow _pairRow = Adw.ActionRow.New();
     private readonly Gtk.Button _pair = Gtk.Button.NewWithLabel("Pair");
+    private readonly Gtk.Button _restart = Gtk.Button.NewWithLabel("Restart");
+    private bool _restarting;
     private readonly Adw.ActionRow _device = Adw.ActionRow.New();
     private readonly Adw.PreferencesGroup _pictureGroup = Adw.PreferencesGroup.New();
     private readonly Adw.PreferencesGroup _shortcuts = Adw.PreferencesGroup.New();
@@ -88,6 +90,13 @@ internal sealed class MainWindow
         };
         _pairRow.AddSuffix(_pair);
         phone.Add(_pairRow);
+        var restart = Adw.ActionRow.New();
+        restart.Title = "Restart Bluetooth service";
+        restart.Subtitle = "If the phone won't connect, or its keyboard and mouse don't work. Keeps the pairing.";
+        _restart.Valign = Gtk.Align.Center;
+        _restart.OnClicked += (_, _) => RestartService();
+        restart.AddSuffix(_restart);
+        phone.Add(restart);
         page.Add(phone);
 
         var start = Adw.PreferencesGroup.New();
@@ -305,7 +314,8 @@ internal sealed class MainWindow
     {
         var status = _service.Status;
         _status.Title = GLib.Functions.MarkupEscapeText(ConnectionSummary.Describe(status.Running, status.Phones), -1);
-        _status.Subtitle = !status.Running ? "PhoneDeck's background service isn't running"
+        _status.Subtitle = _restarting ? "Restarting the Bluetooth service"
+            : !status.Running ? "PhoneDeck's background service isn't running"
             : status.PhoneHasControl ? "The phone has the keyboard and mouse"
             : status.Ready ? "Ready"
             : status.Phones.Length > 0 ? "Getting ready"
@@ -324,7 +334,8 @@ internal sealed class MainWindow
         _launch.Label = status.PhoneHasControl ? "Back to this PC" : picture ? "Launch DeX" : $"Control the phone  ({_settings.Hotkey})";
         _launch.Sensitive = status.Ready || picture;
 
-        _banner.Title = !status.Running ? "The background service isn't running"
+        _banner.Title = _restarting ? ""
+            : !status.Running ? "The background service isn't running"
             : status.Bluetooth == "off" ? "Bluetooth is off"
             : status.Bluetooth == "missing" ? "No Bluetooth adapter was found"
             : !status.HasKeyboard ? "PhoneDeck can't read the keyboard. Sign out and in once after installing."
@@ -342,6 +353,37 @@ internal sealed class MainWindow
         if (_service.Status.Running) return;
         try { System.Diagnostics.Process.Start("systemctl", ["--user", "start", "phonedeck.service"])?.Dispose(); }
         catch (System.ComponentModel.Win32Exception) { _toasts.AddToast(Adw.Toast.New("The service could not be started")); }
+    }
+
+    /// <summary>
+    /// Restarts PhoneDeck's own service, not the system's Bluetooth, so it needs no password and
+    /// leaves other Bluetooth devices alone. The unit may be stopped: restart starts it too.
+    /// </summary>
+    private async void RestartService()
+    {
+        if (_restarting) return;
+        _restarting = true;
+        _restart.Sensitive = false;
+        ShowStatus();
+        var worked = false;
+        try
+        {
+            using var process = System.Diagnostics.Process.Start("systemctl", ["--user", "restart", "phonedeck.service"]);
+            await process.WaitForExitAsync().ConfigureAwait(false);
+            worked = process.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+        await _service.RefreshAsync().ConfigureAwait(false);
+        GLib.Functions.IdleAdd(0, () =>
+        {
+            _restarting = false;
+            _restart.Sensitive = true;
+            ShowStatus();
+            _toasts.AddToast(Adw.Toast.New(worked
+                ? "Restarted. The phone can take up to a minute to reconnect."
+                : "The service could not be restarted"));
+            return false;
+        });
     }
 
     private void ShowDevice() => _device.Subtitle = GLib.Functions.MarkupEscapeText(DeviceText(_settings.CaptureDevice,
