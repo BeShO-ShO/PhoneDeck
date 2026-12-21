@@ -15,8 +15,9 @@ internal sealed class MainWindow
     private readonly Gtk.Button _launch = Gtk.Button.New();
     private readonly Adw.Banner _banner = Adw.Banner.New("");
     private readonly Adw.ActionRow _pairRow = Adw.ActionRow.New();
-    private readonly Gtk.Button _pair = Gtk.Button.NewWithLabel("Pair");
-    private readonly Gtk.Button _restart = Gtk.Button.NewWithLabel("Restart");
+    private readonly Adw.SplitButton _pair = Adw.SplitButton.New();
+    private readonly Gio.SimpleAction _pairAction = Gio.SimpleAction.New("pair", null);
+    private readonly Gio.SimpleAction _restartAction = Gio.SimpleAction.New("restart-service", null);
     private bool _restarting;
     private readonly Adw.ActionRow _device = Adw.ActionRow.New();
     private readonly Adw.PreferencesGroup _pictureGroup = Adw.PreferencesGroup.New();
@@ -83,20 +84,23 @@ internal sealed class MainWindow
         _pairRow.Title = "Pair a new phone";
         _pairRow.Subtitle = "Only needed once for each phone";
         _pair.Valign = Gtk.Align.Center;
-        _pair.OnClicked += (_, _) =>
+        // Actions, not clicks: turning off the pair action greys out only Pair. The arrow must keep
+        // working, since the restart is wanted most when Bluetooth isn't ready to pair.
+        _pairAction.OnActivate += (_, _) =>
         {
             if (_service.Status.Pairing) _service.Call("ClosePairing");
             else _service.OpenPairing(180);
         };
+        _restartAction.OnActivate += (_, _) => RestartService();
+        _window.AddAction(_pairAction);
+        _window.AddAction(_restartAction);
+        var more = Gio.Menu.New();
+        more.Append("Restart Bluetooth service", "win.restart-service");
+        _pair.MenuModel = more;
+        _pair.DropdownTooltip = "If the phone won't connect, or its keyboard and mouse don't work";
+        _pair.ActionName = "win.pair";
         _pairRow.AddSuffix(_pair);
         phone.Add(_pairRow);
-        var restart = Adw.ActionRow.New();
-        restart.Title = "Restart Bluetooth service";
-        restart.Subtitle = "If the phone won't connect, or its keyboard and mouse don't work. Keeps the pairing.";
-        _restart.Valign = Gtk.Align.Center;
-        _restart.OnClicked += (_, _) => RestartService();
-        restart.AddSuffix(_restart);
-        phone.Add(restart);
         page.Add(phone);
 
         var start = Adw.PreferencesGroup.New();
@@ -323,7 +327,7 @@ internal sealed class MainWindow
         _statusIcon.IconName = status.Ready ? "bluetooth-active-symbolic" : "bluetooth-disconnected-symbolic";
 
         _pair.Label = status.Pairing ? "Stop" : "Pair";
-        _pair.Sensitive = status.Bluetooth == "on";
+        _pairAction.Enabled = !_restarting && status.Bluetooth == "on";
         _pairRow.Subtitle = status.Pairing ? "Choose this PC in the phone's Bluetooth settings now" : "Only needed once for each phone";
 
         var route = Route();
@@ -363,7 +367,7 @@ internal sealed class MainWindow
     {
         if (_restarting) return;
         _restarting = true;
-        _restart.Sensitive = false;
+        _restartAction.Enabled = false;
         ShowStatus();
         var worked = false;
         try
@@ -377,7 +381,7 @@ internal sealed class MainWindow
         GLib.Functions.IdleAdd(0, () =>
         {
             _restarting = false;
-            _restart.Sensitive = true;
+            _restartAction.Enabled = true;
             ShowStatus();
             _toasts.AddToast(Adw.Toast.New(worked
                 ? "Restarted. The phone can take up to a minute to reconnect."
