@@ -62,6 +62,7 @@ public class WirelessStreamTests
         var pipeline = CapturePipeline.DescribeStream(41000, decoder);
         Assert.StartsWith("udpsrc address=127.0.0.1 port=41000 ", pipeline);
         Assert.Contains("tsdemux", pipeline);
+        Assert.Contains("alignment=au\" ! h264parse", pipeline); // or every picture is one late
         Assert.Contains(expected, pipeline);
         // Nothing waits before the decoder; after it, only the newest picture.
         Assert.True(pipeline.IndexOf(expected, StringComparison.Ordinal) < pipeline.IndexOf("queue name=newest", StringComparison.Ordinal));

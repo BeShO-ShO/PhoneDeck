@@ -142,7 +142,11 @@ internal sealed partial class CapturePipeline : IDisposable
         // Only the add-on on this PC can reach a loopback address. It is MPEG-TS with H.264 video
         // and, if the phone sends its sound this way, AAC.
         var source = $"udpsrc address=127.0.0.1 port={port} buffer-size=2097152 caps=\"video/mpegts,systemstream=(boolean)true,packetsize=(int)188\" ! "
-                     + "tsdemux name=streams latency=0 streams. ! video/x-h264 ! h264parse ! ";
+                     + "tsdemux name=streams latency=0 streams. ! video/x-h264 ! "
+                     // Each packet out of the demuxer is a whole picture. Unless told so, h264parse
+                     // waits for the next one to be sure, which shows every picture one late: 33 ms
+                     // at 30 a second, and longer when the phone sends fewer (2026-12-21).
+                     + "capssetter join=true caps=\"video/x-h264,stream-format=byte-stream,alignment=au\" ! h264parse ! ";
         var decode = decoder switch
         {
             "va" => $"vah264dec ! {Rgb}",
