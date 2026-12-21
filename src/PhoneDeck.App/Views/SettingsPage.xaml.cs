@@ -62,7 +62,8 @@ public partial class SettingsPage : Page
         if (held.HasFlag(ModifierKeys.Control)) modifiers |= HotkeyModifiers.Ctrl;
         if (held.HasFlag(ModifierKeys.Alt)) modifiers |= HotkeyModifiers.Alt;
         if (held.HasFlag(ModifierKeys.Shift)) modifiers |= HotkeyModifiers.Shift;
-        if (held.HasFlag(ModifierKeys.Windows)) modifiers |= HotkeyModifiers.Win;
+        // Keyboard.Modifiers never includes ModifierKeys.Windows, so ask for the keys themselves.
+        if (Keyboard.IsKeyDown(Key.LWin) || Keyboard.IsKeyDown(Key.RWin)) modifiers |= HotkeyModifiers.Win;
 
         // Only modifiers so far: show them and wait for the key.
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift

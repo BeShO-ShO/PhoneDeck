@@ -21,7 +21,7 @@ internal static class BackgroundMode
         using var instance = new Mutex(true, MutexName, out var isOnlyInstance);
         if (!isOnlyInstance)
         {
-            Console.Error.WriteLine("PhoneDeck is already running in the background.");
+            Console.Error.WriteLine("PhoneDeck is already running (the app, --background or a console).");
             return 1;
         }
 

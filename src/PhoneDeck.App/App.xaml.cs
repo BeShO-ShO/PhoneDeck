@@ -121,8 +121,8 @@ public partial class App : Application
         if (owned) return true;
 
         var answer = MessageBox.Show(
-            "PhoneDeck is already running, either in the notification area or as the command line "
-            + "background service.\n\nStop it and continue?",
+            "PhoneDeck is already running, either in the notification area or in the command line "
+            + "tool.\n\nStop it and continue?",
             "PhoneDeck", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes) return false;
 
