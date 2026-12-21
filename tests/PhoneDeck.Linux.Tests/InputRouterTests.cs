@@ -181,6 +181,37 @@ public class InputRouterTests
     }
 
     [Fact]
+    public void LostEventsLetGoOfHeldKeysAndButtons()
+    {
+        ToPhone();
+        Key(A, true);
+        Key(Ev.BtnLeft, true, "mouse", DeviceKind.Mouse);
+        _fake.Sent.Clear();
+        _router.Handle("kbd", DeviceKind.Keyboard, Ev.Syn, Ev.SynDropped, 0, 0);
+        Assert.Equal(["k 0", "m 0 0,0,0"], _fake.Sent);
+        Assert.Equal(Control.Phone, _router.Control);
+
+        // A late release of a key already let go is nothing new; the next press works as usual.
+        _fake.Sent.Clear();
+        Key(A, false);
+        Assert.Empty(_fake.Sent);
+        Press(A);
+        Assert.Equal(["k 0 4", "k 0"], _fake.Sent);
+    }
+
+    [Fact]
+    public void AltGrIsRightAltAloneAndNeverTheHotkey()
+    {
+        const int altGr = 100;
+        Press(altGr, Q);
+        Assert.Equal(Control.Pc, _router.Control);
+        ToPhone();
+        Press(altGr, Q);
+        Assert.Equal(["k 64", "k 64 20", "k 64", "k 0"], _fake.Sent);
+        Assert.Equal(Control.Phone, _router.Control);
+    }
+
+    [Fact]
     public void MouseMotionButtonsAndWheel()
     {
         ToPhone();
