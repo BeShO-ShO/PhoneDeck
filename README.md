@@ -231,6 +231,11 @@ and attaches them to a draft GitHub release.
   PhoneDeck as a physical keyboard. With Gboard, turn on its own setting to show the keyboard
   while a physical keyboard is connected (in Gboard's settings, not Android's physical keyboard
   settings).
+- **Typing on the phone gives the wrong characters**: set the phone's physical keyboard layout to
+  match the PC's keyboard. PhoneDeck sends which key was pressed, as a real keyboard does, and the
+  phone's layout decides the character. The PC's own layout setting makes no difference.
+- **On Windows, AltGr+Q (such as @ on a German keyboard) switches to the phone**: Windows can't tell
+  AltGr from Ctrl+Alt when the PC has the keyboard. Choose another hotkey in Settings.
 - **Pen does nothing** after updating from an older PhoneDeck: pair again as above. Fingers work
   without re-pairing.
 - **No picture in the built-in viewer**: check that Home says the device is plugged in and that

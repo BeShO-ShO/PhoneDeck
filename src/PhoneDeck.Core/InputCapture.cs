@@ -14,6 +14,7 @@ public sealed class InputCapture : IDisposable
     private const uint LLMHF_INJECTED = 0x01;
     /// <summary>Set for keys that send an E0 prefix: the navigation cluster, Keypad Enter, Keypad /.</summary>
     private const uint LLKHF_EXTENDED = 0x01;
+    private const int VK_LCONTROL = 0xA2;
     private const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
     private const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     private const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
@@ -27,6 +28,9 @@ public sealed class InputCapture : IDisposable
     private const int WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208;
     private const int WM_MOUSEWHEEL = 0x020A;
     private const uint WM_SYNC_MOUSE_HOOK = 0x8000 + 1; // WM_APP + 1
+    private const uint WM_REARM = 0x8000 + 2; // WM_APP + 2
+    // After a focus change, on top of the immediate re-arm.
+    private static readonly uint[] FollowUpRearmDelaysMs = [250, 750];
     private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_MBUTTON = 0x04;
     private const int SM_SWAPBUTTON = 23;
 
@@ -36,6 +40,9 @@ public sealed class InputCapture : IDisposable
     private LowLevelProc? _keyboardProc;
     private LowLevelProc? _mouseProc;
     private WinEventProc? _winEventProc;
+    private TimerProc? _rearmTimerProc;
+    private UIntPtr _rearmTimer;
+    private int _followUpRearms;
     private IntPtr _keyboardHook, _mouseHook, _winEventHook;
     private Thread? _thread;
     private uint _threadId;
@@ -47,6 +54,7 @@ public sealed class InputCapture : IDisposable
     private int _keyboardEvents, _mouseEvents, _rearms;
     private bool _switchLatched;
     private bool _capsLockSwitchLatched;
+    private bool _localAltGrControl;
     private bool _recenterPending;
     private volatile bool _passThrough;
     private volatile bool _running;
@@ -89,6 +97,10 @@ public sealed class InputCapture : IDisposable
         _haveLocalPoint = false;
         _returnKeys.Reset();
         RequestMouseHookSync();
+        // Redirecting is when a grabbing app in front of us would keep the keyboard, so take the
+        // head of the hook chain again. Hooks belong to the hook thread, so ask it to do it.
+        if (!value && _running && _threadId != 0)
+            PostThreadMessage(_threadId, WM_REARM, IntPtr.Zero, IntPtr.Zero);
     }
 
     /// <summary>The key combination that ends capture (Ctrl+Alt+Q by default). Set before <see cref="Start"/>.</summary>
@@ -311,6 +323,7 @@ public sealed class InputCapture : IDisposable
         _winEventProc = ForegroundChanged;
         _winEventHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, IntPtr.Zero,
             _winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        _rearmTimerProc = FollowUpRearm;
 
         int result;
         while ((result = GetMessage(out var message, IntPtr.Zero, 0, 0)) > 0)
@@ -321,6 +334,12 @@ public sealed class InputCapture : IDisposable
                 continue;
             }
 
+            if (message.message == WM_REARM)
+            {
+                if (_running) Rearm("switching to a host");
+                continue;
+            }
+
             TranslateMessage(ref message);
             DispatchMessage(ref message);
         }
@@ -328,6 +347,8 @@ public sealed class InputCapture : IDisposable
         if (Verbose)
             Log?.Invoke($"  [hook] message loop exited ({result}), keyboard events={_keyboardEvents}, mouse events={_mouseEvents}, rearms={_rearms}");
 
+        if (_rearmTimer != UIntPtr.Zero) KillTimer(IntPtr.Zero, _rearmTimer);
+        _rearmTimer = UIntPtr.Zero;
         if (_winEventHook != IntPtr.Zero) UnhookWinEvent(_winEventHook);
         if (_keyboardHook != IntPtr.Zero) UnhookWindowsHookEx(_keyboardHook);
         if (_mouseHook != IntPtr.Zero) UnhookWindowsHookEx(_mouseHook);
@@ -408,19 +429,59 @@ public sealed class InputCapture : IDisposable
     {
         if (!_running || idObject != 0 /* OBJID_WINDOW */) return;
 
+        Rearm("focus change");
+        // Apps that grab the keyboard (Windows App / mstsc full screen) can install their hook a
+        // moment after they gain focus, which puts them back in front of ours. Re-installing
+        // again shortly afterwards wins that race; a single immediate re-arm only sometimes did.
+        _followUpRearms = 0;
+        StartFollowUpTimer();
+    }
+
+    private void StartFollowUpTimer()
+    {
+        if (_rearmTimer != UIntPtr.Zero) KillTimer(IntPtr.Zero, _rearmTimer);
+        _rearmTimer = SetTimer(IntPtr.Zero, UIntPtr.Zero, FollowUpRearmDelaysMs[_followUpRearms], _rearmTimerProc!);
+    }
+
+    private void FollowUpRearm(IntPtr hwnd, uint message, UIntPtr id, uint time)
+    {
+        KillTimer(IntPtr.Zero, _rearmTimer);
+        _rearmTimer = UIntPtr.Zero;
+        if (!_running) return;
+
+        Rearm("follow-up after focus change");
+        if (++_followUpRearms < FollowUpRearmDelaysMs.Length) StartFollowUpTimer();
+    }
+
+    /// <summary>
+    /// Re-installs the hooks so this process is at the head of the hook chains. The new hook goes
+    /// in before the old one comes out: the other way round leaves a moment with no hook at all,
+    /// and a key released then goes to the local window instead of the host, which keeps it held
+    /// there. Both calls run on this thread, which isn't pumping messages meanwhile, so no event
+    /// can reach both hooks. If installing fails, the old hook stays.
+    /// </summary>
+    private void Rearm(string reason)
+    {
         var module = GetModuleHandle(null);
-        if (_keyboardHook != IntPtr.Zero) UnhookWindowsHookEx(_keyboardHook);
-        _keyboardHook = SetWindowsHookEx(WH_KEYBOARD_LL, _keyboardProc!, module, 0);
+        var keyboardError = ReplaceHook(ref _keyboardHook, WH_KEYBOARD_LL, _keyboardProc!, module);
         // Only re-armed if installed: it is deliberately absent while input stays local.
-        if (_mouseHook != IntPtr.Zero)
-        {
-            UnhookWindowsHookEx(_mouseHook);
-            _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc!, module, 0);
-        }
+        var mouseError = _mouseHook == IntPtr.Zero ? 0 : ReplaceHook(ref _mouseHook, WH_MOUSE_LL, _mouseProc!, module);
         _rearms++;
 
-        if (Verbose)
-            Log?.Invoke($"  [hook] re-armed after focus change (keyboard=0x{_keyboardHook:x}, mouse=0x{_mouseHook:x}, rearms={_rearms})");
+        if (keyboardError != 0 || mouseError != 0)
+            Log?.Invoke($"  [hook] re-arm failed: {reason} (keyboard err {keyboardError}, mouse err {mouseError}); kept the previous hook");
+        else if (Verbose)
+            Log?.Invoke($"  [hook] re-armed: {reason} (keyboard=0x{_keyboardHook:x}, mouse=0x{_mouseHook:x}, rearms={_rearms})");
+    }
+
+    /// <returns>0 on success, otherwise the Win32 error from installing the new hook.</returns>
+    private static int ReplaceHook(ref IntPtr hook, int kind, LowLevelProc proc, IntPtr module)
+    {
+        var replacement = SetWindowsHookEx(kind, proc, module, 0);
+        if (replacement == IntPtr.Zero) return Marshal.GetLastWin32Error();
+        if (hook != IntPtr.Zero) UnhookWindowsHookEx(hook);
+        hook = replacement;
+        return 0;
     }
 
     private IntPtr KeyboardHookProc(int code, IntPtr wParam, IntPtr lParam)
@@ -438,11 +499,17 @@ public sealed class InputCapture : IDisposable
 
     /// <summary>
     /// Scan code and the extended flag identify the physical key, which the virtual-key code
-    /// alone cannot: Windows has already applied the local Num Lock state by this point.
+    /// alone cannot: Windows has already applied the local layout and Num Lock state.
     /// </summary>
     internal bool HandleKeyboardEvent(int virtualKey, bool isDown, uint scanCode = 0, bool extended = false)
     {
         _keyboardEvents++;
+
+        // AltGr arrives as a made-up Left Control followed by Right Alt. Treating that Control as
+        // real sends Ctrl+AltGr to the host and makes AltGr+Q match Ctrl+Alt+Q.
+        if (virtualKey == VK_LCONTROL && scanCode == ReturnKeyDetector.AltGrControlScanCode)
+            return HandleAltGrControl(isDown);
+
         var releaseLocally = !isDown && _localPressedVirtualKeys.Remove(virtualKey);
 
         if (isDown) _pressedVirtualKeys.Add(virtualKey);
@@ -520,6 +587,26 @@ public sealed class InputCapture : IDisposable
             Log?.Invoke($"  [key] {(isDown ? "down" : "up")} -> {usages.Length} key(s) held");
 
         KeyboardReport?.Invoke(modifiers, usages);
+        return !releaseLocally;
+    }
+
+    /// <summary>
+    /// Keeps AltGr's made-up Control out of reports and hotkeys, while still balancing any press
+    /// that Windows already received before capture took input away.
+    /// </summary>
+    private bool HandleAltGrControl(bool isDown)
+    {
+        if (isDown)
+        {
+            if (!_passThrough) return true;
+            _localAltGrControl = true;
+            return false;
+        }
+
+        // AltGr held as capture starts is seeded as an ordinary Left Control: GetAsyncKeyState
+        // can't tell the two apart.
+        var releaseLocally = _localAltGrControl || _localPressedVirtualKeys.Remove(VK_LCONTROL);
+        _localAltGrControl = false;
         return !releaseLocally;
     }
 
@@ -777,6 +864,14 @@ public sealed class InputCapture : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT point);
+
+    private delegate void TimerProc(IntPtr hwnd, uint message, UIntPtr idEvent, uint time);
+
+    [DllImport("user32.dll")]
+    private static extern UIntPtr SetTimer(IntPtr hWnd, UIntPtr nIDEvent, uint uElapse, TimerProc lpTimerFunc);
+
+    [DllImport("user32.dll")]
+    private static extern bool KillTimer(IntPtr hWnd, UIntPtr uIDEvent);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT { public int x; public int y; }
