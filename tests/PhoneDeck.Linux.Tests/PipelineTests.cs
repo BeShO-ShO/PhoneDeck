@@ -68,4 +68,15 @@ public class WirelessStreamTests
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(pipeline, "queue "));
         Assert.EndsWith("queue name=newest max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! gtk4paintablesink name=picture sync=false", pipeline);
     }
+
+    [Fact]
+    public void StreamSoundIsOptionalAndNeverHoldsUpThePicture()
+    {
+        Assert.DoesNotContain("audio", CapturePipeline.DescribeStream(41000, "va"));
+        var pipeline = CapturePipeline.DescribeStream(41000, "va", "fdkaacdec");
+        Assert.StartsWith(CapturePipeline.DescribeStream(41000, "va"), pipeline);
+        var sound = pipeline[pipeline.IndexOf(" streams. ! audio/mpeg ! ", StringComparison.Ordinal)..];
+        Assert.Contains("leaky=downstream ! aacparse ! fdkaacdec ! ", sound);
+        Assert.Contains("async=false", sound);
+    }
 }

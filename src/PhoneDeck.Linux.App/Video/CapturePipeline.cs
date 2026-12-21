@@ -44,7 +44,9 @@ internal sealed partial class CapturePipeline : IDisposable
         var decoder = hardwareDecoding && Gst.ElementFactory.Find("vah264dec") is not null && Gst.ElementFactory.Find("vapostproc") is not null ? "va"
             : Gst.ElementFactory.Find("openh264dec") is not null ? "openh264"
             : "avdec";
-        return new CapturePipeline(DescribeStream(port, decoder));
+        var sound = new[] { "fdkaacdec", "avdec_aac" }.FirstOrDefault(name => Gst.ElementFactory.Find(name) is not null);
+        if (Gst.ElementFactory.Find("pulsesink") is null) sound = null;
+        return new CapturePipeline(DescribeStream(port, decoder, sound));
     }
 
     private CapturePipeline(string description)
@@ -134,12 +136,13 @@ internal sealed partial class CapturePipeline : IDisposable
     }
 
     /// <param name="decoder">va (the GPU), openh264 or avdec.</param>
-    internal static string DescribeStream(int port, string decoder)
+    /// <param name="sound">The AAC decoder, or null to leave the sound out.</param>
+    internal static string DescribeStream(int port, string decoder, string? sound = null)
     {
-        // Only the add-on on this PC can reach a loopback address. The video is H.264 in MPEG-TS;
-        // its sound, if any, is left out for now.
+        // Only the add-on on this PC can reach a loopback address. It is MPEG-TS with H.264 video
+        // and, if the phone sends its sound this way, AAC.
         var source = $"udpsrc address=127.0.0.1 port={port} buffer-size=2097152 caps=\"video/mpegts,systemstream=(boolean)true,packetsize=(int)188\" ! "
-                     + "tsdemux latency=0 ! h264parse ! ";
+                     + "tsdemux name=streams latency=0 streams. ! video/x-h264 ! h264parse ! ";
         var decode = decoder switch
         {
             "va" => $"vah264dec ! {Rgb}",
@@ -150,7 +153,14 @@ internal sealed partial class CapturePipeline : IDisposable
         // straight through. After it, only the newest decoded picture waits for GTK; an older one
         // is dropped rather than shown late. The queue also counts frames.
         const string newest = "queue name=newest max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream ! ";
-        return $"{source}{decode}{newest}gtk4paintablesink name=picture sync=false";
+        // The sound plays as it arrives, like the picture. Its queue drops rather than fills, so
+        // speakers that fall behind never hold up the picture, and async=false because a phone
+        // that plays elsewhere sends no sound at all.
+        var speakers = sound is null ? "" :
+            " streams. ! audio/mpeg ! queue name=sound max-size-buffers=0 max-size-bytes=0 max-size-time=150000000 leaky=downstream ! "
+            + $"aacparse ! {sound} ! audioconvert ! audioresample ! "
+            + "pulsesink latency-time=10000 buffer-time=80000 sync=false async=false client-name=PhoneDeck";
+        return $"{source}{decode}{newest}gtk4paintablesink name=picture sync=false{speakers}";
     }
 
     internal static string Describe(string source, CaptureFormat format, PictureRange range, bool gpu)
