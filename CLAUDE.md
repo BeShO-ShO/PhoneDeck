@@ -94,6 +94,8 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
   The Linux projects are `net10.0`, from Fedora's `dotnet-sdk-10.0`.
 - The `linux` workflow runs the Core tests on Ubuntu without the ones that need Windows
   (AdvertisingProbe, PreciseTimer, SingleInstance). `linux/tests` needs `/dev/uinput`; run it by hand.
+- `linux/fast-link` has the file capability `CAP_NET_RAW`. Keep it free of input, options and
+  anything but its one HCI command, and keep `NoNewPrivileges` on `phonedeck.service`.
 - Never copy a Tmds.DBus `MessageWriter`; pass it by `ref`. A copy returns its buffer twice and
   corrupts a later message.
 - Gir.Core 0.8 throws on `EventControllerLegacy.OnEvent`. `PictureInput` connects that signal in C.

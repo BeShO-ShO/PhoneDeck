@@ -37,7 +37,7 @@ BuildRequires:  dotnet-sdk-10.0
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
 BuildRequires:  systemd-rpm-macros
-# The add-on for NetworkManager, which the optional wireless cast add-on needs.
+# The fast-link helper, and the add-on for NetworkManager, which the wireless cast add-on needs.
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(gio-2.0)
 
@@ -86,17 +86,18 @@ for project in PhoneDeck.Linux.Service PhoneDeck.Linux.App; do
 done
 gcc %{optflags} -fPIC -shared %{build_ldflags} -o out/phonedeck-nm-p2p.so \
   linux/nm-addon/phonedeck-nm-p2p.c $(pkg-config --cflags --libs gio-2.0) -ldl
+gcc %{optflags} -fPIE -pie %{build_ldflags} -o out/phonedeck-fast-link linux/fast-link/phonedeck-fast-link.c
 
 %install
 mkdir -p %{buildroot}%{lib} %{buildroot}%{_bindir}
 cp -a out/. %{buildroot}%{lib}/
 find %{buildroot}%{lib} -type f -exec chmod 644 {} +
-chmod 755 %{buildroot}%{lib}/phonedeck %{buildroot}%{lib}/phonedeck-service
+chmod 755 %{buildroot}%{lib}/phonedeck %{buildroot}%{lib}/phonedeck-service %{buildroot}%{lib}/phonedeck-fast-link
 ln -s ../%{_lib}/phonedeck/phonedeck %{buildroot}%{_bindir}/phonedeck
 ln -s ../%{_lib}/phonedeck/phonedeck-service %{buildroot}%{_bindir}/phonedeck-service
 cd linux/packaging
-sed -i 's|@LIB@|%{lib}|' phonedeck.service %{id}.desktop 70-phonedeck-p2p.conf
-install -Dpm644 phonedeck.service -t %{buildroot}%{_userunitdir}
+sed -i 's|@LIB@|%{lib}|' phonedeck.service phonedeck-fast-link.service %{id}.desktop 70-phonedeck-p2p.conf
+install -Dpm644 phonedeck.service phonedeck-fast-link.service -t %{buildroot}%{_userunitdir}
 install -Dpm644 70-phonedeck.preset -t %{buildroot}%{_userpresetdir}
 install -Dpm644 %{id}.Service.service -t %{buildroot}%{_datadir}/dbus-1/services
 install -Dpm644 70-phonedeck.rules -t %{buildroot}%{_udevrulesdir}
@@ -106,6 +107,7 @@ install -Dpm644 phonedeck-256.png %{buildroot}%{_datadir}/icons/hicolor/256x256/
 desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{id}.desktop
 
 %check
+linux/fast-link/test.sh
 appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/%{id}.metainfo.xml
 
 %post
@@ -137,7 +139,10 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 %{_bindir}/phonedeck
 %{_bindir}/phonedeck-service
 %{lib}/
+# Asking the phone for a faster rate is a raw Bluetooth command. The program takes no input.
+%caps(cap_net_raw=ep) %{lib}/phonedeck-fast-link
 %{_userunitdir}/phonedeck.service
+%{_userunitdir}/phonedeck-fast-link.service
 %{_userpresetdir}/70-phonedeck.preset
 %{_udevrulesdir}/70-phonedeck.rules
 %dir %{_unitdir}/NetworkManager.service.d

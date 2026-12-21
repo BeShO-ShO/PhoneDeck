@@ -1,0 +1,15 @@
+[Unit]
+Description=PhoneDeck: ask the phone for a faster Bluetooth rate
+# Comes and goes with the service, which wants it.
+BindsTo=phonedeck.service
+PartOf=phonedeck.service
+After=phonedeck.service
+
+[Service]
+# Its file capability is why this isn't part of phonedeck.service, which has NoNewPrivileges.
+ExecStart=@LIB@/phonedeck-fast-link
+Restart=on-failure
+RestartSec=10
+# 77: it lacks the capability
+RestartPreventExitStatus=77
+SuccessExitStatus=77

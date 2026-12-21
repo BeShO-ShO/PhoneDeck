@@ -90,6 +90,9 @@ jobs:
       - name: Test the add-on for NetworkManager
         run: linux/nm-addon/test.sh /usr/lib64/phonedeck/phonedeck-nm-p2p.so
 
+      - name: Test the fast-link helper
+        run: linux/fast-link/test.sh
+
       - uses: actions/upload-artifact@v4
         with:
           name: PhoneDeck-rpm

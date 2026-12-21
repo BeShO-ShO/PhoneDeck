@@ -2,6 +2,8 @@
 Description=PhoneDeck: this PC as the phone's Bluetooth keyboard and mouse
 PartOf=graphical-session.target
 After=graphical-session.target
+# Only the RPM has it: it needs a file capability.
+Wants=phonedeck-fast-link.service
 
 [Service]
 Type=dbus

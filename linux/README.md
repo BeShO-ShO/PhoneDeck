@@ -73,6 +73,14 @@ the arrow beside **Pair** on the app's Home page and choose **Restart Bluetooth 
 `systemctl --user restart phonedeck`. It restarts only PhoneDeck's service, keeps the pairing, and
 needs no password. The phone can take up to a minute to reconnect.
 
+The phone collects mouse movements at a rate it chooses itself, for a Galaxy S26 Ultra every 47.5 ms.
+Two seconds after it settles, `phonedeck-fast-link` asks for 11.25 to 15 ms, as the Windows version
+does. A phone that keeps refusing is asked five times per connection, then left alone. The kernel
+only takes that request from a program with `CAP_NET_RAW`, so it is a small program of its own with
+that one capability, which the RPM sets; `install.sh` leaves it out. It runs only while the service
+does. `journalctl --user -u phonedeck-fast-link` shows the rate, and `linux/fast-link/test.sh`
+tests it. A faster rate can use a little more battery on both devices.
+
 ## The viewer
 
 It reads the USB capture device with GStreamer, decodes JPEG on the GPU, and falls back to the
