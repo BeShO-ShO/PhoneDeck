@@ -17,6 +17,7 @@ internal sealed class WirelessClient : IDisposable
 {
     private readonly DBusConnection _bus = new(DBusAddress.Session ?? throw new InvalidOperationException("No session bus."));
     private Task? _connected;
+    private string _name = WirelessAddon.BusNames[0];
 
     public WirelessState State { get; private set; } = WirelessState.Off;
     public event Action? Changed;
@@ -52,6 +53,8 @@ internal sealed class WirelessClient : IDisposable
         try
         {
             await ConnectAsync();
+            // Each time, because an update can replace the add-on while this app is open.
+            _name = WirelessAddon.Find(await _bus.ListActivatableServicesAsync()) ?? _name;
             await _bus.CallMethodAsync(BuildStart(name, sound));
             Set(await _bus.CallMethodAsync(Build("GetState"), static (message, _) => Read(message), null));
         }
@@ -74,14 +77,14 @@ internal sealed class WirelessClient : IDisposable
     private MessageBuffer Build(string member)
     {
         using var writer = _bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(WirelessAddon.BusName, WirelessAddon.Path, WirelessAddon.Interface, member);
+        writer.WriteMethodCallHeader(_name, WirelessAddon.Path, WirelessAddon.Interface, member);
         return writer.CreateMessage();
     }
 
     private MessageBuffer BuildStart(string name, bool sound)
     {
         using var writer = _bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(WirelessAddon.BusName, WirelessAddon.Path, WirelessAddon.Interface, "Start", "sb");
+        writer.WriteMethodCallHeader(_name, WirelessAddon.Path, WirelessAddon.Interface, "Start", "sb");
         writer.WriteString(name);
         writer.WriteBool(sound);
         return writer.CreateMessage();

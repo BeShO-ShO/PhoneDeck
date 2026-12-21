@@ -123,9 +123,9 @@ internal sealed class Daemon : IServiceActions
     {
         try
         {
-            var found = (await _session.ListActivatableServicesAsync()).Contains(WirelessAddon.BusName);
-            if (found) Write("[service] the wireless cast add-on is installed");
-            return found;
+            var found = WirelessAddon.Find(await _session.ListActivatableServicesAsync());
+            if (found is not null) Write($"[service] the wireless cast add-on is installed: {found}");
+            return found is not null;
         }
         catch (DBusErrorReplyException) { return false; }
     }

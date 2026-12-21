@@ -114,7 +114,7 @@ internal sealed class MainWindow
         route.Title = "Show the phone's screen with";
         var capture = Choice("Capture device", "The phone's video output through a USB capture device, shown on this PC", _settings.Route == ScreenRoute.CaptureDevice, null);
         var keyboard = Choice("Keyboard and mouse only", "For DeX on a separate monitor or TV", _settings.Route == ScreenRoute.KeyboardOnly, capture.Check);
-        var wireless = Choice("Wireless", "The phone casts its screen to this PC over Wi-Fi, through the wireless add-on", _settings.Route == ScreenRoute.Wireless, capture.Check);
+        var wireless = Choice("Wireless (Castglass)", "The phone casts its screen to this PC over Wi-Fi, through Castglass", _settings.Route == ScreenRoute.Wireless, capture.Check);
         void Chose(Gtk.CheckButton check, ScreenRoute chosen)
         {
             if (!check.Active) return;
@@ -127,7 +127,7 @@ internal sealed class MainWindow
         wireless.Check.OnToggled += (check, _) => Chose(check, ScreenRoute.Wireless);
         _wirelessChoice = wireless.Row;
         // Without the add-on, a pointer to it in place of the choice.
-        _wirelessInfo.Title = "Wireless (add-on)";
+        _wirelessInfo.Title = "Wireless (Castglass)";
         _wirelessInfo.Subtitle = "Cast the phone's screen over Wi-Fi, without a capture device";
         var learn = Gtk.LinkButton.NewWithLabel(WirelessAddon.InfoUrl, "Learn more");
         learn.Valign = Gtk.Align.Center;

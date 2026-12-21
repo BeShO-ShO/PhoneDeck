@@ -3,13 +3,14 @@
 <!--
   The interface between PhoneDeck and an optional wireless cast add-on.
 
-  An add-on is a separate program that installs a D-Bus session service with this bus name, so
+  An add-on is a separate program (Castglass) that installs a D-Bus session service with this bus name, so
   that D-Bus starts it on demand:
 
-    bus name   io.github.beshosho.PhoneDeck.Wireless   (session bus)
+    bus name   io.github.beshosho.Castglass.Receiver   (session bus)
+               io.github.beshosho.PhoneDeck.Wireless   (its name until 0.1.0, still accepted)
     path       /io/github/beshosho/PhoneDeck/Wireless
 
-  PhoneDeck's service looks for the name among the session bus's activatable names when it starts
+  PhoneDeck's service looks for either name among the session bus's activatable names when it starts
   (ListActivatableNames) and reports it as WirelessAddon in GetStatus. Only then does the app offer
   Wireless. The app calls Start when the person chooses Wireless and Stop when the phone's screen
   is closed. An add-on stops by itself when its caller leaves the bus.

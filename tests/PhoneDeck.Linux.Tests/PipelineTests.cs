@@ -81,3 +81,16 @@ public class WirelessStreamTests
         Assert.Contains("async=false", sound);
     }
 }
+
+public class WirelessAddonTests
+{
+    private const string Castglass = "io.github.beshosho.Castglass.Receiver", Old = "io.github.beshosho.PhoneDeck.Wireless";
+
+    [Theory]
+    [InlineData(Castglass, Castglass)]
+    [InlineData(Old, Old)]
+    [InlineData(Castglass, Old, Castglass)]   // both: the new one
+    [InlineData(null, "org.freedesktop.portal.Desktop", "io.github.beshosho.Castglass")] // its app alone isn't the add-on
+    [InlineData(null)]
+    public void FindsTheAddonByItsNewOrOldName(string? found, params string[] installed) => Assert.Equal(found, WirelessAddon.Find(installed));
+}
