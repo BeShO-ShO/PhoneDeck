@@ -25,11 +25,14 @@
     <!--
       Start: make this PC visible to phones as a display, and accept the first phone that casts.
       name: what the phone should show. Empty means the add-on picks (normally the PC's name).
+      sound: whether to ask the phone for its sound too. A phone that sends sound can hold the
+        picture back to match it, so false means less delay; the phone then plays its own sound.
       Fails with io.github.beshosho.PhoneDeck.Wireless1.Error and a message a person can read,
       for example when the add-on's licence has ended or the PC needs restarting first.
     -->
     <method name="Start">
       <arg name="name" type="s" direction="in"/>
+      <arg name="sound" type="b" direction="in"/>
     </method>
 
     <!-- Stop: end any cast and stop being visible. Does nothing when already stopped. -->

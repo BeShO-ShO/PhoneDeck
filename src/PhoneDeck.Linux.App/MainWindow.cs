@@ -140,7 +140,13 @@ internal sealed class MainWindow
 
         _device.Title = "Capture device";
         _pictureGroup.Add(_device);
-        _pictureGroup.Add(Switch("Sound", "Off can mean less delay", _settings.Sound, on => { Change(_settings with { Sound = on }); _viewer?.Restart(); }));
+        _pictureGroup.Add(Switch("Sound", "Off can mean less delay", _settings.Sound, on =>
+        {
+            Change(_settings with { Sound = on });
+            // A cast settles with the phone at its start whether it carries sound.
+            if (_viewer is not null && Route() == ScreenRoute.Wireless) _toasts.AddToast(Adw.Toast.New("Applies to the next cast"));
+            else _viewer?.Restart();
+        }));
         _pictureGroup.Add(Switch("Touchscreen", "Touch and pen on the picture go to the phone", _settings.Touch, on => Change(_settings with { Touch = on })));
         page.Add(_pictureGroup);
         return page;
@@ -334,7 +340,8 @@ internal sealed class MainWindow
         var picture = route != ScreenRoute.KeyboardOnly;
         if (_wirelessChoice is not null) _wirelessChoice.Visible = status.WirelessAddon;
         _wirelessInfo.Visible = !status.WirelessAddon;
-        _pictureGroup.Visible = route == ScreenRoute.CaptureDevice;
+        _pictureGroup.Visible = picture;
+        _device.Visible = route == ScreenRoute.CaptureDevice;
         _launch.Label = status.PhoneHasControl ? "Back to this PC" : picture ? "Launch DeX" : $"Control the phone  ({_settings.Hotkey})";
         _launch.Sensitive = status.Ready || picture;
 
@@ -449,7 +456,7 @@ internal sealed class MainWindow
                     if (wireless is not null) _ = wireless.StopAsync();
                     _window.Present();
                 };
-                if (wireless is not null) _ = wireless.StartAsync("");
+                if (wireless is not null) _ = wireless.StartAsync("", _settings.Sound);
                 _viewer.Open(fullScreen: !Snapshots.Active);
                 _window.Visible = false; // so it never covers the picture; it returns with the viewer closed
             }

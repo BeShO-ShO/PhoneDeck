@@ -47,13 +47,13 @@ internal sealed class WirelessClient : IDisposable
     });
 
     /// <summary>Asks the add-on to wait for a phone. D-Bus starts the add-on if it isn't running.</summary>
-    public async Task StartAsync(string name)
+    public async Task StartAsync(string name, bool sound)
     {
         try
         {
             await ConnectAsync();
-            await _bus.CallMethodAsync(Build("Start", name));
-            Set(await _bus.CallMethodAsync(Build("GetState", null), static (message, _) => Read(message), null));
+            await _bus.CallMethodAsync(BuildStart(name, sound));
+            Set(await _bus.CallMethodAsync(Build("GetState"), static (message, _) => Read(message), null));
         }
         catch (DBusErrorReplyException ex) { Set(new("error", "", ex.ErrorMessage)); }
         catch (DBusConnectionException ex) { Set(new("error", "", ex.Message)); }
@@ -65,17 +65,25 @@ internal sealed class WirelessClient : IDisposable
         try
         {
             await ConnectAsync();
-            await _bus.CallMethodAsync(Build("Stop", null));
+            await _bus.CallMethodAsync(Build("Stop"));
         }
         catch (Exception ex) when (ex is DBusErrorReplyException or DBusConnectionException) { }
         Set(WirelessState.Off);
     }
 
-    private MessageBuffer Build(string member, string? argument)
+    private MessageBuffer Build(string member)
     {
         using var writer = _bus.GetMessageWriter();
-        writer.WriteMethodCallHeader(WirelessAddon.BusName, WirelessAddon.Path, WirelessAddon.Interface, member, argument is null ? null : "s");
-        if (argument is not null) writer.WriteString(argument);
+        writer.WriteMethodCallHeader(WirelessAddon.BusName, WirelessAddon.Path, WirelessAddon.Interface, member);
+        return writer.CreateMessage();
+    }
+
+    private MessageBuffer BuildStart(string name, bool sound)
+    {
+        using var writer = _bus.GetMessageWriter();
+        writer.WriteMethodCallHeader(WirelessAddon.BusName, WirelessAddon.Path, WirelessAddon.Interface, "Start", "sb");
+        writer.WriteString(name);
+        writer.WriteBool(sound);
         return writer.CreateMessage();
     }
 
