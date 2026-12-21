@@ -53,6 +53,7 @@ class Device(Object):
 class Adapter(Object):
     sender = None
     app = adv = agent = None
+    on_air = False
 
     @dbus.service.method("org.bluez.GattManager1", in_signature="oa{sv}", sender_keyword="sender")
     def RegisterApplication(self, path, options, sender):
@@ -64,11 +65,13 @@ class Adapter(Object):
 
     @dbus.service.method("org.bluez.LEAdvertisingManager1", in_signature="oa{sv}")
     def RegisterAdvertisement(self, path, options):
-        self.adv = path
+        if self.adv:
+            raise dbus.DBusException("Already Exists", name="org.bluez.Error.AlreadyExists")
+        self.adv, self.on_air = path, True
 
     @dbus.service.method("org.bluez.LEAdvertisingManager1", in_signature="o")
     def UnregisterAdvertisement(self, path):
-        self.adv = None
+        self.adv, self.on_air = None, False
 
 
 class Root(dbus.service.Object):
@@ -153,8 +156,10 @@ class Root(dbus.service.Object):
 
     @dbus.service.method("test.Phone", in_signature="b")
     def Power(self, on):
+        # BlueZ keeps the registration while the radio is off (seen on 5.88, 2026-12-21), so
+        # registering again fails until it is taken back.
         if not on:
-            self.adapter.adv = None
+            self.adapter.on_air = False
         self.adapter.change("org.bluez.Adapter1", "Powered", on)
 
     @dbus.service.method("test.Phone", out_signature="s")
@@ -164,7 +169,7 @@ class Root(dbus.service.Object):
 
     @dbus.service.method("test.Phone", out_signature="s")
     def State(self):
-        return json.dumps({"app": bool(self.adapter.app), "advert": bool(self.adapter.adv), "agent": bool(self.agents.agent),
+        return json.dumps({"app": bool(self.adapter.app), "advert": self.adapter.on_air, "agent": bool(self.agents.agent),
                            "pairable": bool(self.adapter.props["org.bluez.Adapter1"]["Pairable"])})
 
 

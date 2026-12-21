@@ -233,9 +233,20 @@ internal sealed class BluezPeripheral : IAsyncDisposable
     private async Task AdvertiseAsync(DBusConnection bus)
     {
         if (_advertising || !_powered || _adapter is null) return;
-        await bus.CallMethodAsync(Call(bus, _adapter, Names.AdvertisingManager, "RegisterAdvertisement", "oa{sv}", AdvertisementPath));
+        var adapter = _adapter;
+        try { await RegisterAsync(); }
+        catch (DBusErrorReplyException ex) when (ex.ErrorName == "org.bluez.Error.AlreadyExists")
+        {
+            // BlueZ keeps the advertisement while Bluetooth is off, so after off and on it refuses
+            // a second one. Take the old one back first, so the phone can surely find this PC.
+            await bus.CallMethodAsync(Call(bus, adapter, Names.AdvertisingManager, "UnregisterAdvertisement", "o", AdvertisementPath));
+            await RegisterAsync();
+        }
         lock (_gate) _advertising = true;
         _log("[bt] ready for the phone to connect");
+
+        Task RegisterAsync() =>
+            bus.CallMethodAsync(Call(bus, adapter, Names.AdvertisingManager, "RegisterAdvertisement", "oa{sv}", AdvertisementPath));
     }
 
     private async Task UnregisterAsync(DBusConnection bus)
