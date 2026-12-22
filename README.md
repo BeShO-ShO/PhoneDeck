@@ -217,7 +217,8 @@ On top of windows-ble-hid v0.6.0:
 ## Linux (experimental)
 
 There is a version for Fedora 45 with GNOME: a background service, an app and a viewer for the
-capture device, without the wireless cast. Download the `.rpm` from
+capture device, without the wireless cast. It asks the phone for a faster Bluetooth link too
+(15 ms in place of about 47 ms), so the pointer keeps up. Download the `.rpm` from
 [Releases](https://github.com/BeShO-ShO/PhoneDeck/releases). It has been tested on a Surface Go 3
 only; see [linux/README.md](linux/README.md) for how to install it and what hasn't been tried yet.
 
