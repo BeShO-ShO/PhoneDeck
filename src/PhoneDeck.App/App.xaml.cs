@@ -71,6 +71,7 @@ public partial class App : Application
         // The tray is the only surface visible while the window is hidden, which is exactly when
         // a lock left on a remote host would otherwise go unnoticed.
         var peripheral = PeripheralService.Instance;
+        peripheral.NoteRequested += note => Dispatcher.BeginInvoke(() => _indicator?.Show(note));
         peripheral.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(peripheral.IsRedirecting))
@@ -253,6 +254,7 @@ public partial class App : Application
     private void OnViewerClosed()
     {
         if (_exiting) return;
+        CastService.Instance.EndCast();
         // Set before it shows, so the first frame is already part of the animation.
         if (MainWindow is MainWindow { IsVisible: false } main) main.AnimateIn();
         ShowMainWindow();
@@ -280,6 +282,8 @@ public partial class App : Application
         MainWindow ??= new MainWindow();
         MainWindow.Show();
         if (MainWindow.WindowState == WindowState.Minimized) MainWindow.WindowState = WindowState.Normal;
+        // The screen it was on may have gone or changed while it was hidden.
+        (MainWindow as MainWindow)?.KeepReachable();
         MainWindow.Activate();
     }
 

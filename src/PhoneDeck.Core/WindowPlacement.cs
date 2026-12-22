@@ -34,4 +34,20 @@ public readonly record struct WindowPlacement(int Left, int Top, int Width, int 
     /// </summary>
     public bool TitleIsOnScreen(Func<int, int, bool> isOnAMonitor) =>
         isOnAMonitor(Left + Width / 2, Top + 10);
+
+    /// <summary>Less of the title bar than this left on the screen is too little to drag it by.</summary>
+    private const int MinGrab = 100;
+
+    /// <summary>
+    /// Where to move a window whose title bar is out of reach: the middle of <paramref name="work"/>,
+    /// no larger than it. Null when it is fine where it is, even if partly off the side or bottom.
+    /// </summary>
+    public WindowPlacement? BroughtInto(WindowPlacement work)
+    {
+        var visible = Math.Min(Left + Width, work.Left + work.Width) - Math.Max(Left, work.Left);
+        if (Top >= work.Top && Top <= work.Top + work.Height - MinGrab && visible >= MinGrab) return null;
+        var width = Math.Min(Width, work.Width);
+        var height = Math.Min(Height, work.Height);
+        return new WindowPlacement(work.Left + (work.Width - width) / 2, work.Top + (work.Height - height) / 2, width, height);
+    }
 }

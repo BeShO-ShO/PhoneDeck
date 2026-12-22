@@ -26,6 +26,8 @@ public sealed class InputCapture : IDisposable
     private const int WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205;
     private const int WM_MBUTTONDOWN = 0x0207, WM_MBUTTONUP = 0x0208;
     private const int WM_MOUSEWHEEL = 0x020A;
+    private const int WM_XBUTTONDOWN = 0x020B, WM_XBUTTONUP = 0x020C;
+    private const int XBUTTON1 = 1;
     private const uint WM_SYNC_MOUSE_HOOK = 0x8000 + 1; // WM_APP + 1
     private const int VK_LBUTTON = 0x01, VK_RBUTTON = 0x02, VK_MBUTTON = 0x04;
     private const int SM_SWAPBUTTON = 23;
@@ -65,11 +67,24 @@ public sealed class InputCapture : IDisposable
     // Both ways back are off unless asked for, so the CLI keeps its old behaviour.
     private readonly ReturnKeyDetector _returnKeys = new() { CtrlAltTap = false, CopilotKey = false };
     private Hotkey _stopHotkey = Hotkey.Default;
+    private Hotkey? _pasteHotkey;
+    private bool _pastePending;
+    private bool _sideButtonIsBack;
 
     public event Action<KeyModifiers, byte[]>? KeyboardReport;
     public event Action<MouseButtons, int, int, int>? MouseReport;
     public event Action? SwitchHostRequested;
     public event Action? StopRequested;
+
+    /// <summary>The paste shortcut was pressed and its keys are up again, so typing can start.</summary>
+    public event Action? PasteRequested;
+
+    /// <summary>The mouse's back button was pressed while input goes to the host.</summary>
+    public event Action? BackRequested;
+
+    /// <summary>A key or mouse button went down while input goes to the host, before its report.</summary>
+    public event Action? Pressed;
+
     public event Action<string>? Log;
 
     public bool IsRunning => _running;
@@ -88,11 +103,18 @@ public sealed class InputCapture : IDisposable
         _gesture?.Reset();
         _haveLocalPoint = false;
         _returnKeys.Reset();
+        _pastePending = false;
         RequestMouseHookSync();
     }
 
     /// <summary>The key combination that ends capture (Ctrl+Alt+Q by default). Set before <see cref="Start"/>.</summary>
     public void SetStopHotkey(Hotkey hotkey) => _stopHotkey = hotkey.IsValid ? hotkey : Hotkey.Default;
+
+    /// <summary>The key combination that asks for this PC's clipboard, or null for none. Set before <see cref="Start"/>.</summary>
+    public void SetPasteHotkey(Hotkey? hotkey) => _pasteHotkey = hotkey is { IsValid: true } ? hotkey : null;
+
+    /// <summary>Whether the mouse's back button asks for Back. Otherwise it does nothing. Set before <see cref="Start"/>.</summary>
+    public void SetSideButtonIsBack(bool enabled) => _sideButtonIsBack = enabled;
 
     /// <summary>
     /// Turns on the one-press ways back to this PC: tapping Ctrl+Alt alone, and the Copilot key.
@@ -458,6 +480,7 @@ public sealed class InputCapture : IDisposable
 
         if (isDown) _pressedVirtualKeys.Add(virtualKey);
         else _pressedVirtualKeys.Remove(virtualKey);
+        if (isDown && !_passThrough) Pressed?.Invoke();
 
         // Fed every key, so a third key or a gesture held across a target change spoils it.
         var copilotPart = !_passThrough && _returnKeys.CopilotKey && virtualKey == ReturnKeyDetector.F23;
@@ -518,6 +541,8 @@ public sealed class InputCapture : IDisposable
         // The Copilot key's F23 is only ever the way back, never a key for the phone.
         if (copilotPart) return !releaseLocally;
 
+        if (isDown && IsPastePress(virtualKey)) return true;
+
         if (VirtualKeyMap.TryGetUsage(virtualKey, scanCode, extended, out var usage))
         {
             if (isDown) _pressedUsages.Add(usage);
@@ -531,7 +556,27 @@ public sealed class InputCapture : IDisposable
             Log?.Invoke($"  [key] {(isDown ? "down" : "up")} -> {usages.Length} key(s) held");
 
         KeyboardReport?.Invoke(modifiers, usages);
+
+        // Only now: typing while Ctrl or Alt is still held would make shortcuts of the letters.
+        if (_pastePending && HeldModifiers() == HotkeyModifiers.None &&
+            !_pressedVirtualKeys.Contains(_pasteHotkey!.Value.VirtualKey))
+        {
+            _pastePending = false;
+            PasteRequested?.Invoke();
+        }
         return !releaseLocally;
+    }
+
+    /// <summary>
+    /// Whether this press belongs to the paste shortcut and is kept from the host. Its key repeats
+    /// while held, also after Ctrl or Alt came up; any other key calls the paste off.
+    /// </summary>
+    private bool IsPastePress(int virtualKey)
+    {
+        if (_pasteHotkey is not { } hotkey) return false;
+        _pastePending = hotkey.Matches(virtualKey, HeldModifiers()) ||
+                        (_pastePending && virtualKey == hotkey.VirtualKey);
+        return _pastePending;
     }
 
     private void RequestHostSwitch()
@@ -625,10 +670,20 @@ public sealed class InputCapture : IDisposable
         }
 
         _mouseEvents++;
+        if (isDown) Pressed?.Invoke();
         if (isDown) _buttons |= button;
         else _buttons &= ~button;
         MouseReport?.Invoke(_buttons, 0, 0, 0);
         return !releaseLocally;
+    }
+
+    /// <summary>Side buttons never reach the host as buttons: its descriptor has only three.</summary>
+    internal void HandleSideButton(int button, bool isDown)
+    {
+        if (!isDown || _passThrough) return;
+        _returnKeys.Spoil();
+        Pressed?.Invoke();
+        if (button == XBUTTON1 && _sideButtonIsBack) BackRequested?.Invoke();
     }
 
     private IntPtr MouseHookProc(int code, IntPtr wParam, IntPtr lParam)
@@ -702,6 +757,10 @@ public sealed class InputCapture : IDisposable
                 _returnKeys.Spoil();
                 var notches = TakeWheelNotches((short)((data.mouseData >> 16) & 0xFFFF));
                 if (notches != 0) MouseReport?.Invoke(_buttons, 0, 0, notches);
+                break;
+
+            case WM_XBUTTONDOWN or WM_XBUTTONUP:
+                HandleSideButton((int)(data.mouseData >> 16), (int)wParam == WM_XBUTTONDOWN);
                 break;
         }
 

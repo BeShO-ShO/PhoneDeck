@@ -32,7 +32,8 @@ public partial class StatusPage : Page
         ShortcutItems.ItemsSource = ShortcutList.Build(settings.CaptureHotkeyText,
             settings.ClickPictureToControl, settings.CtrlAltTapReturns, settings.CopilotKeyReturns,
             settings.TouchOutsideReturns, settings.UseBuiltInViewer,
-            DisplayRoutes.ShowsPicture(settings.DisplayRoute));
+            DisplayRoutes.ShowsPicture(settings.DisplayRoute),
+            settings.PasteShortcut, settings.SideButtonIsBack);
     }
 
     private void OnCopyLog(object sender, RoutedEventArgs e)

@@ -83,7 +83,8 @@ To give the phone the keyboard and mouse:
 
 A short note and a red tray icon show that the phone has control. PhoneDeck's own window goes to
 the tray so it doesn't cover the picture. It comes back when you close the phone's screen, or open it
-from the tray icon.
+from the tray icon. Closing the phone's screen also ends a wireless cast; wait about 15 seconds before
+casting again.
 
 To return them to the PC:
 - tap **Ctrl+Alt** on their own, which every keyboard has,
@@ -94,6 +95,16 @@ To return them to the PC:
 
 You can change the hotkey in Settings → Switching between the phone and this PC, and turn each
 of these ways on or off there.
+
+### While the phone has control
+
+- **Ctrl+Alt+V** types the text you copied on the PC into the phone's text field. It only presses
+  keys, so emoji and accented letters are left out, and the phone's layout for this keyboard must
+  be English (US). Line breaks are typed as Shift+Enter, so a chat app doesn't send early. Any key
+  or click stops it; the limit is 5,000 characters.
+- The **mouse's back button** goes back on the phone.
+
+Both can be turned off in Settings → While the phone has control.
 
 ## Showing the phone's screen
 
@@ -193,6 +204,7 @@ On top of windows-ble-hid v0.6.0:
 - **Navigation bar** for Android: Split screen, Recents, Home and Back.
 - **Quick switching**: click the picture to control the phone; tap Ctrl+Alt, press the Copilot
   key or touch outside the picture to come back. The Ctrl+Alt+Q hotkey can be changed.
+- **Pasting PC text** on the phone with Ctrl+Alt+V, and the **mouse's back button** as Back.
 - **Lower pointer delay**: the fastest Bluetooth link the phone allows (Windows 11), and pointer
   motion spread evenly across reports so Android's acceleration sees a steady speed.
 - **Reliability**: held keys and buttons are released on stop, and the last phone is reselected

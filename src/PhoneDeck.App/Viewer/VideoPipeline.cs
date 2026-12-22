@@ -22,8 +22,8 @@ namespace PhoneDeck.App.Viewer;
 /// matrix and range (<see cref="YuvToRgb"/>), as mpv does. Graphics drivers' own video
 /// processors don't always honour the range they are given.</item>
 /// <item>A second shader scales that into the window's swap chain (Catmull-Rom), letterboxed.</item>
-/// <item>It is presented without waiting for the display, and with one frame queued at most, the
-/// same as the low-delay options PhoneDeck gives mpv.</item>
+/// <item>It is presented without waiting for the display. Frames are read on another thread, and
+/// only the newest is drawn, so none ever queue up.</item>
 /// </list>
 /// If the device is missing, busy or unplugged, it tries again every two seconds.
 /// </summary>
@@ -32,6 +32,7 @@ internal sealed unsafe class VideoPipeline : IDisposable
     // MF_LOW_LATENCY.
     private static readonly Guid LowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
     private const int RetryMs = 2000;
+    private const uint Buffers = 3;
     private static readonly TimeSpan StatsEvery = TimeSpan.FromSeconds(30);
 
     private const string Shaders = """
@@ -207,8 +208,10 @@ internal sealed unsafe class VideoPipeline : IDisposable
                 {
                     RunSession();
                 }
-                catch (Exception ex) when (!_stop)
+                catch (Exception ex)
                 {
+                    // Closing can end a read or a draw with an error; let out, it would end PhoneDeck.
+                    if (_stop) break;
                     Problem($"video stopped: {ex.Message}");
                     // A lost graphics device is made again on the next try.
                     if (ex is SharpGenException) ReleaseGraphics();
@@ -269,7 +272,7 @@ internal sealed unsafe class VideoPipeline : IDisposable
             _lastProblem = "";
             _log($"viewer: {chosen} from \"{_deviceName}\", shown as {output}, {Describe(_color)}");
 
-            ReadFrames(reader, chosen);
+            ReadFrames(reader, source, chosen);
         }
         finally
         {
@@ -392,38 +395,110 @@ internal sealed unsafe class VideoPipeline : IDisposable
         return format.Pixels;
     }
 
-    private void ReadFrames(IMFSourceReader reader, CaptureFormat mode)
+    /// <summary>A frame from the device, and when it was taken off it (Stopwatch ticks).</summary>
+    private sealed record Frame(IMFSample Sample, long ArrivedAt) : IDisposable
+    {
+        public void Dispose() => Sample.Dispose();
+    }
+
+    private volatile bool _typeChanged;
+
+    /// <summary>
+    /// Empties the device as fast as it delivers, on a thread of its own. Read and drawn on one
+    /// thread, frames piled up inside Windows whenever drawing fell behind, and every later frame
+    /// was then shown late.
+    /// </summary>
+    private void ReadDevice(IMFSourceReader reader, NewestSlot<Frame> newest, Func<bool> ended)
+    {
+        try
+        {
+            while (!ended())
+            {
+                var sample = reader.ReadSample(SourceReaderIndex.FirstVideoStream, 0, out _, out var flags, out _);
+                if ((flags & SourceReaderFlag.Error) != 0) throw new InvalidOperationException("the capture device stopped");
+                if ((flags & SourceReaderFlag.EndOfStream) != 0) throw new InvalidOperationException("the capture device ended");
+                // Set before the frame is handed over, so it is seen with the first new frame.
+                if ((flags & SourceReaderFlag.CurrentMediaTypeChanged) != 0) _typeChanged = true;
+                if (sample is not null) newest.Put(new Frame(sample, Stopwatch.GetTimestamp()));
+            }
+        }
+        // Shutting the device down ends a read with an error too, which is no failure.
+        catch (Exception ex) { if (!ended()) newest.Fail(ex); }
+    }
+
+    private void ReadFrames(IMFSourceReader reader, IMFMediaSource source, CaptureFormat mode)
+    {
+        _typeChanged = false;
+        var ended = false;
+        using var newest = new NewestSlot<Frame>();
+        var reading = new Thread(() => ReadDevice(reader, newest, () => _stop || Volatile.Read(ref ended)))
+        {
+            IsBackground = true,
+            Name = "PhoneDeck viewer capture",
+        };
+        reading.SetApartmentState(ApartmentState.MTA);
+        reading.Start();
+        try
+        {
+            DrawFrames(reader, newest, mode);
+        }
+        finally
+        {
+            // The reader is released after this, so its thread has to be out of it. Frames keep
+            // coming, so it normally ends by itself within one; shutting the device down while a
+            // read was waiting left that read hanging (seen 22 Dec 2026), so that is the fallback.
+            Volatile.Write(ref ended, true);
+            if (!reading.Join(TimeSpan.FromMilliseconds(500)))
+            {
+                try { source.Shutdown(); } catch (SharpGenException) { }
+                if (!reading.Join(TimeSpan.FromSeconds(2)))
+                {
+                    _log("viewer: the capture device is slow to stop");
+                    // Never released: the waiting read still uses it.
+                    Marshal.AddRef(reader.NativePointer);
+                }
+            }
+        }
+    }
+
+    private void DrawFrames(IMFSourceReader reader, NewestSlot<Frame> newest, CaptureFormat mode)
     {
         var stats = Stopwatch.StartNew();
         var frames = 0;
-        var busy = TimeSpan.Zero;
+        long drawing = 0, presenting = 0, age = 0;
 
         while (!_stop)
         {
-            using var sample = reader.ReadSample(SourceReaderIndex.FirstVideoStream, 0,
-                out _, out var flags, out _);
+            using var frame = newest.Take(200);
             if (_stop) return;
-            if ((flags & SourceReaderFlag.Error) != 0) throw new InvalidOperationException("the capture device stopped");
-            if ((flags & SourceReaderFlag.EndOfStream) != 0) throw new InvalidOperationException("the capture device ended");
-            if ((flags & SourceReaderFlag.CurrentMediaTypeChanged) != 0)
+            if (frame is null) continue;
+            if (_typeChanged)
             {
+                _typeChanged = false;
                 var shown = UseCurrentType(reader, mode.Pixels);
                 _log($"viewer: the picture changed to {_width}x{_height} {shown}");
             }
-            if (sample is null) continue;
 
             var start = Stopwatch.GetTimestamp();
-            Upload(sample);
-            Draw();
-            busy += Stopwatch.GetElapsedTime(start);
+            Upload(frame.Sample);
+            var drawn = Draw();
+            var drawnAt = Stopwatch.GetTimestamp();
+            // Sync interval 0: show the newest frame at the next refresh without waiting for it here.
+            if (drawn) _swapChain!.Present(0, PresentFlags.None).CheckError();
+            var end = Stopwatch.GetTimestamp();
+            drawing += drawnAt - start;
+            presenting += end - drawnAt;
+            age += end - frame.ArrivedAt;
             frames++;
 
             if (stats.Elapsed >= StatsEvery)
             {
-                _log($"viewer: {frames / stats.Elapsed.TotalSeconds:0.0} fps, " +
-                     $"{busy.TotalMilliseconds / Math.Max(1, frames):0.0} ms to copy and draw each frame");
+                double Average(long ticks) => ticks * 1000.0 / Stopwatch.Frequency / Math.Max(1, frames);
+                _log($"viewer: {frames / stats.Elapsed.TotalSeconds:0.0} fps, {Average(drawing):0.0} ms to copy and draw, " +
+                     $"{Average(presenting):0.0} ms waiting to show, {Average(age):0.0} ms from the device to shown, " +
+                     $"{newest.TakeDropped()} old frames skipped");
                 frames = 0;
-                busy = TimeSpan.Zero;
+                drawing = presenting = age = 0;
                 stats.Restart();
             }
         }
@@ -439,8 +514,11 @@ internal sealed unsafe class VideoPipeline : IDisposable
         var device = _device!;
 
         using var dxgiDevice = device.QueryInterface<IDXGIDevice1>();
-        // At most one frame waiting to be shown: older frames are never worth showing late.
-        dxgiDevice.SetMaximumFrameLatency(1);
+        // With two buffers and one frame allowed to wait, Present waited a whole refresh for every
+        // frame: 16.6 ms at 60 Hz, and frames then ran about 40 ms late. Three buffers and two
+        // frames never wait, and as Present(0) replaces a frame still waiting, the screen always
+        // gets the newest one (measured on the Surface Pro 11, 22 Dec 2026).
+        dxgiDevice.SetMaximumFrameLatency(2);
         using var adapter = dxgiDevice.GetAdapter();
         _factory = adapter.GetParent<IDXGIFactory2>();
 
@@ -580,11 +658,12 @@ internal sealed unsafe class VideoPipeline : IDisposable
         _context.CopyResource(plane.Texture, staging);
     }
 
-    /// <summary>Converts the frame to RGB, then scales it into the window and presents it.</summary>
-    private void Draw()
+    /// <summary>Converts the frame to RGB, then scales it into the window's back buffer.</summary>
+    /// <returns>False when the window has no size, so there is nothing to show.</returns>
+    private bool Draw()
     {
         var (width, height) = _clientSize();
-        if (width <= 0 || height <= 0) return;
+        if (width <= 0 || height <= 0) return false;
 
         EnsureSwapChain(width, height);
         if (Volatile.Read(ref _pictureVersion) != _appliedVersion) ApplyPicture(log: true);
@@ -623,9 +702,7 @@ internal sealed unsafe class VideoPipeline : IDisposable
 
         // The RGB texture is drawn into again next frame, so it must not stay bound for reading.
         context.PSSetShaderResource(3, null!);
-
-        // Sync interval 0: show the newest frame at the next refresh without waiting for it here.
-        _swapChain.Present(0, PresentFlags.None).CheckError();
+        return true;
     }
 
     private void EnsureSwapChain(int width, int height)
@@ -637,7 +714,7 @@ internal sealed unsafe class VideoPipeline : IDisposable
                 Width = (uint)width,
                 Height = (uint)height,
                 Format = Format.B8G8R8A8_UNorm,
-                BufferCount = 2,
+                BufferCount = Buffers,
                 BufferUsage = Usage.RenderTargetOutput,
                 SwapEffect = SwapEffect.FlipDiscard,
                 Scaling = Scaling.Stretch,
@@ -652,7 +729,7 @@ internal sealed unsafe class VideoPipeline : IDisposable
         }
 
         if (width == _swapWidth && height == _swapHeight) return;
-        _swapChain.ResizeBuffers(2, (uint)width, (uint)height, Format.Unknown, SwapChainFlags.None).CheckError();
+        _swapChain.ResizeBuffers(Buffers, (uint)width, (uint)height, Format.Unknown, SwapChainFlags.None).CheckError();
         _swapWidth = width;
         _swapHeight = height;
     }
@@ -744,7 +821,9 @@ internal sealed unsafe class VideoPipeline : IDisposable
         if (_stop) return;
         _stop = true;
         _stopping.Set();
-        // Shutting the device down makes a waiting ReadSample return at once.
+        // It ends by itself after the current frame (see ReadFrames).
+        if (_thread.Join(TimeSpan.FromSeconds(1))) return;
+        // Stuck opening the device or waiting for one that sends nothing.
         lock (_sourceGate)
         {
             try { _source?.Shutdown(); }

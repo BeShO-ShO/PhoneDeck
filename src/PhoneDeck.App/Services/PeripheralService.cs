@@ -499,7 +499,9 @@ public sealed class PeripheralService : INotifyPropertyChanged
                     penGoesToHost: penGoesToHost,
                     stopHotkey: settings.CaptureHotkeyValue,
                     ctrlAltTapReturns: settings.CtrlAltTapReturns,
-                    copilotKeyReturns: settings.CopilotKeyReturns);
+                    copilotKeyReturns: settings.CopilotKeyReturns,
+                    paste: settings.PasteShortcut ? new PasteOptions(PasteText.Shortcut, ReadClipboardAsync, note => NoteRequested?.Invoke(note)) : null,
+                    sideButtonIsBack: settings.SideButtonIsBack);
             }
             catch (Exception ex)
             {
@@ -518,6 +520,26 @@ public sealed class PeripheralService : INotifyPropertyChanged
         });
 
         await Task.CompletedTask;
+    }
+
+    /// <summary>Something to tell the user while the phone has control. Raised on any thread.</summary>
+    public event Action<string>? NoteRequested;
+
+    // The clipboard needs the UI thread, and another app can hold it for a moment.
+    private async Task<string?> ReadClipboardAsync()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await _dispatcher.InvokeAsync(() =>
+                    System.Windows.Clipboard.ContainsText() ? System.Windows.Clipboard.GetText() : null);
+            }
+            catch (System.Runtime.InteropServices.COMException) when (attempt < 5)
+            {
+                await Task.Delay(50);
+            }
+        }
     }
 
     public async Task StopCaptureAsync()

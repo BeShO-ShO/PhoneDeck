@@ -25,6 +25,8 @@ public static partial class CaptureSession
     /// Read per report like <paramref name="mouseIntervalMs"/>. Null means on.
     /// See <see cref="PointerResampler"/>.
     /// </param>
+    /// <param name="paste">Typing this PC's clipboard on the host; null turns the shortcut off.</param>
+    /// <param name="sideButtonIsBack">The mouse's back button goes back on the phone.</param>
     public static async Task<int> RunAsync(
         BleHidPeripheral peripheral,
         Action<string> log,
@@ -40,13 +42,17 @@ public static partial class CaptureSession
         Hotkey? stopHotkey = null,
         bool ctrlAltTapReturns = false,
         bool copilotKeyReturns = false,
-        bool switchGesture = true)
+        bool switchGesture = true,
+        PasteOptions? paste = null,
+        bool sideButtonIsBack = false)
     {
         evenPacing ??= () => true;
         var hotkey = stopHotkey is { IsValid: true } chosen ? chosen : Hotkey.Default;
         using var capture = new InputCapture { Verbose = verbose };
         capture.SetStopHotkey(hotkey);
         capture.SetReturnKeys(ctrlAltTapReturns, copilotKeyReturns);
+        capture.SetPasteHotkey(paste?.Hotkey);
+        capture.SetSideButtonIsBack(sideButtonIsBack);
         capture.SetChordSwitch(chordSwitch);
         capture.SetCapsLockSwitch(capsLockSwitch);
         capture.SetTouchGoesToHost(touchGoesToHost);
@@ -208,6 +214,22 @@ public static partial class CaptureSession
             reports.EnqueueKeyboard(modifiers, usages);
             Wake();
         };
+        // Typed keys take the same queue as real ones. Any key or button stops a paste, so text
+        // cannot carry on into whatever that key or click opened.
+        var typer = new KeyTyper((modifiers, usages) =>
+        {
+            reports.EnqueueKeyboard(modifiers, usages);
+            Wake();
+        });
+        capture.Pressed += typer.Cancel;
+        capture.BackRequested += () => _ = typer.TypeAsync(typer.Begin(), PhoneNavigation.Back, 40, 40);
+        capture.PasteRequested += () =>
+        {
+            if (paste is null) return;
+            var run = typer.Begin();
+            _ = Task.Run(() => PasteAsync(paste, typer, run, () => peripheral.TargetCapsLockOn,
+                Math.Max(PasteText.MinStepMs, PointerIntervalMs()), log));
+        };
         capture.MouseReport += (buttons, dx, dy, wheel) =>
         {
             reports.EnqueueMouse(buttons, dx, dy, wheel);
@@ -234,7 +256,11 @@ public static partial class CaptureSession
         };
 
         // The UI can retarget mid-session, and the hook has to stop swallowing input when it does.
-        void OnTargetChanged() => capture.SetPassThrough(peripheral.IsLocalTarget);
+        void OnTargetChanged()
+        {
+            typer.Cancel();
+            capture.SetPassThrough(peripheral.IsLocalTarget);
+        }
 
         try
         {
@@ -259,6 +285,7 @@ public static partial class CaptureSession
         finally
         {
             capture.Stop();
+            typer.Cancel();
             peripheral.TargetChanged -= OnTargetChanged;
 
             // In the finally so a failed start cannot leave the pump running or a key held down.

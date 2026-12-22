@@ -112,6 +112,24 @@ public sealed class AppSettings : INotifyPropertyChanged
         set { if (Set(ref _copilotKeyReturns, value)) Save(); }
     }
 
+    private bool _pasteShortcut = true;
+
+    /// <summary>Ctrl+Alt+V types this PC's clipboard on the phone. Applies the next time capture starts.</summary>
+    public bool PasteShortcut
+    {
+        get => _pasteShortcut;
+        set { if (Set(ref _pasteShortcut, value)) Save(); }
+    }
+
+    private bool _sideButtonIsBack = true;
+
+    /// <summary>The mouse's back button goes back on the phone. Applies the next time capture starts.</summary>
+    public bool SideButtonIsBack
+    {
+        get => _sideButtonIsBack;
+        set { if (Set(ref _sideButtonIsBack, value)) Save(); }
+    }
+
     private bool _touchOutsideReturns = true;
 
     /// <summary>A finger landing outside the phone's picture returns input to this PC. Applies the next time capture starts.</summary>

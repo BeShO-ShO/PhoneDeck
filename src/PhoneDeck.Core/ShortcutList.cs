@@ -11,12 +11,16 @@ public static class ShortcutList
 {
     /// <param name="hasPicture">False for keyboard and mouse only: no picture, bar or viewer.</param>
     public static IReadOnlyList<Shortcut> Build(string hotkey, bool clickPicture, bool ctrlAltTap,
-        bool copilotKey, bool touchOutside, bool builtInViewer, bool hasPicture = true)
+        bool copilotKey, bool touchOutside, bool builtInViewer, bool hasPicture = true,
+        bool paste = false, bool sideButtonBack = false)
     {
         var list = new List<Shortcut> { new(hotkey, "Give the phone the keyboard and mouse, or take them back") };
         if (hasPicture && clickPicture) list.Add(new("Click or touch the phone's picture", "Give the phone control"));
         if (ctrlAltTap) list.Add(new("Tap Ctrl+Alt on their own", "Back to this PC"));
         if (copilotKey) list.Add(new("Copilot key", "Back to this PC"));
+        // The switching hotkey wins if it was set to the same keys.
+        if (paste && hotkey != PasteText.Shortcut.ToString()) list.Add(new(PasteText.Shortcut.ToString(), "Type this PC's copied text on the phone"));
+        if (sideButtonBack) list.Add(new("Mouse back button", "Back on the phone"));
         if (!hasPicture) return list;
         if (touchOutside) list.Add(new("Touch outside the picture", "Back to this PC"));
         list.Add(new("The bar's full-screen button", "Full screen or a window"));
