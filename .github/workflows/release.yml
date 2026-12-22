@@ -116,7 +116,7 @@ jobs:
       - name: Install what the package needs to build
         run: >
           dnf install -y git rpm-build dotnet-sdk-10.0 desktop-file-utils
-          libappstream-glib systemd-rpm-macros
+          libappstream-glib systemd-rpm-macros gcc glib2-devel
 
       # All of history and the tags, for the version when this isn't run from a tag.
       - uses: actions/checkout@v4
