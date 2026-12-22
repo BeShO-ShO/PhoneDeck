@@ -106,7 +106,7 @@ the phone cast over Wi-Fi instead. PhoneDeck only provides the hooks for it:
 
 - `docs/wireless-addon.xml` is the D-Bus interface an add-on serves on the session bus. The
   service reports `WirelessAddon` when D-Bus can start one, and only then does the app offer
-  Wireless; otherwise it shows "Wireless (Castglass)" with a link. The add-on was called PhoneDeck
+  Wireless; otherwise it shows "Wireless display" as coming soon. The add-on was called PhoneDeck
   Wireless until 0.1.0, and its old D-Bus name still works. The viewer plays the stream the
   add-on names (MPEG-TS over UDP on 127.0.0.1).
 - `linux/nm-addon` is a small library the RPM loads into NetworkManager

@@ -85,7 +85,7 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 ## Linux
 
 - The Linux target is Fedora with GNOME on Wayland on the Surface Go 3 only. The wireless cast
-  on Linux is a separate closed add-on, not part of this repo. Here there are only its hooks
+  on Linux is a separate add-on, not part of this repo. Here there are only its hooks
   (`docs/wireless-addon.xml`, the service's `WirelessAddon`, the viewer's stream mode) and
   `linux/nm-addon`, which stays MIT because it runs inside NetworkManager. Never add the add-on's
   code, its packaging or GPL code to this repo.

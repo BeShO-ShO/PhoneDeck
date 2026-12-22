@@ -28,7 +28,4 @@ public static class WirelessAddon
         var names = activatable.ToHashSet();
         return BusNames.FirstOrDefault(names.Contains);
     }
-
-    /// <summary>Where the app sends people who don't have the add-on. A placeholder for now.</summary>
-    public const string InfoUrl = "https://github.com/BeShO-ShO/PhoneDeck#wireless-add-on";
 }
