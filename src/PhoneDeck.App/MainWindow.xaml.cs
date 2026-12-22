@@ -4,7 +4,9 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using PhoneDeck.App.Services;
+using PhoneDeck.App.Viewer;
 using PhoneDeck.App.Views;
+using PhoneDeck.Core;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
 
@@ -24,7 +26,29 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
         // Applies the Mica backdrop and keeps tracking light/dark changes made while running.
         SystemThemeWatcher.Watch(this);
-        Loaded += (_, _) => ShowHome();
+        Loaded += (_, _) =>
+        {
+            ShowHome();
+            KeepReachable();
+        };
+        // Again once shown: moving to a screen with another scale can still resize it.
+        ContentRendered += (_, _) => KeepReachable();
+    }
+
+    /// <summary>
+    /// Moves the window back if its title bar is off the screen. WPF centres a new window with the
+    /// main screen's scale, so on a 100% screen beside a 150% one it opened 54 pixels too high.
+    /// </summary>
+    public void KeepReachable()
+    {
+        if (WindowState != WindowState.Normal) return;
+        var window = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if (window == IntPtr.Zero || !ViewerNative.GetWindowRect(window, out var rect)) return;
+        var work = ViewerNative.MonitorInfo(ViewerNative.MonitorFromWindow(window, 2)).rcWork;
+        if (new WindowPlacement(rect.Left, rect.Top, rect.Width, rect.Height)
+                .BroughtInto(new WindowPlacement(work.Left, work.Top, work.Width, work.Height)) is not { } to) return;
+        ViewerNative.SetWindowPos(window, IntPtr.Zero, to.Left, to.Top, to.Width, to.Height,
+            ViewerNative.SWP_NOZORDER | ViewerNative.SWP_NOACTIVATE);
     }
 
     public void ShowHome() => Show(_home, "Home");

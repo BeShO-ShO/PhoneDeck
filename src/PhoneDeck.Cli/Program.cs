@@ -12,6 +12,15 @@ if (Flag("--stop")) return BackgroundMode.Stop();
 if (Flag("--install-autostart")) return BackgroundMode.InstallAutoStart(true);
 if (Flag("--remove-autostart")) return BackgroundMode.InstallAutoStart(false);
 
+// Only one process can publish the HID service; a second one makes the first one's advertisement
+// abort. Held for the whole session so the app and --background see this console too.
+using var instance = new Mutex(true, SingleInstance.MutexName, out var ownsRadio);
+if (!ownsRadio)
+{
+    Console.Error.WriteLine("PhoneDeck is already running (the app, --background or another console). Exit it, or run --stop, first.");
+    return 1;
+}
+
 var peripheral = new BleHidPeripheral(requireEncryption);
 peripheral.Log += message => Console.WriteLine(message);
 
@@ -28,6 +37,27 @@ _ = Task.Run(async () =>
 
 var appearance = new AppearanceAdvertiser();
 appearance.Log += message => Console.WriteLine(message);
+
+// The app (when told to take over) and --stop signal this. The prompt is blocked in ReadLine, so
+// tear down here and end the process rather than waiting for the next command.
+using var stopRequest = new EventWaitHandle(false, EventResetMode.ManualReset, SingleInstance.StopEventName);
+// A named event that still exists ignores the initial state above, so the stop request that
+// retired the previous owner would fire this one immediately.
+stopRequest.Reset();
+ThreadPool.RegisterWaitForSingleObject(stopRequest, (_, _) =>
+{
+    Console.WriteLine("\nStopped: another PhoneDeck asked to take over Bluetooth.");
+    try
+    {
+        appearance.Dispose();
+        peripheral.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"  error: {ex.Message}");
+    }
+    Environment.Exit(0);
+}, null, Timeout.Infinite, executeOnlyOnce: true);
 
 Console.WriteLine("Starting PhoneDeck peripheral...\n");
 

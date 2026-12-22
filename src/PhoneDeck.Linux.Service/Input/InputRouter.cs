@@ -71,6 +71,12 @@ public sealed class InputRouter(IInputDevices devices, IReportSink sink)
     {
         _pads.Remove(id);
         _padClick.Remove(id);
+        LetGo();
+    }
+
+    /// <summary>Forgets every held key and button, releasing on the phone whatever it saw pressed.</summary>
+    private void LetGo()
+    {
         _down.Clear();
         _return.Reset();
         ReleaseAll();
@@ -111,6 +117,14 @@ public sealed class InputRouter(IInputDevices devices, IReportSink sink)
     {
         // 2 is auto-repeat, which the phone does for itself.
         if (type == Ev.Key && value is not (0 or 1)) return;
+
+        // The kernel's buffer overflowed and events were lost, releases perhaps among them. Letting
+        // go keeps a key from staying down on the phone; one really still held must be pressed again.
+        if (type == Ev.Syn && code == Ev.SynDropped)
+        {
+            LetGo();
+            return;
+        }
 
         switch (kind)
         {

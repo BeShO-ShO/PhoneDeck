@@ -9,6 +9,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# What the app shows, such as v1.8.0-3-gc0636cc. The package's own version can't take that form.
+if [ $# -gt 0 ]; then shown=$1
+else shown=$(git describe --tags --match 'v[0-9]*' 2>/dev/null || git rev-parse --short=7 HEAD)
+fi
+
 if [ $# -gt 0 ]; then version=${1#v}
 elif tag=$(git describe --tags --exact-match 2>/dev/null); then version=${tag#v}
 else
@@ -22,5 +27,6 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/SOURCES" artifacts
 git archive --format=tar.gz --prefix=phonedeck/ -o "$work/SOURCES/phonedeck.tar.gz" HEAD
-rpmbuild -bb --define "_topdir $work" --define "app_version $version" linux/packaging/phonedeck.spec
+rpmbuild -bb --define "_topdir $work" --define "app_version $version" --define "app_shown $shown" \
+  linux/packaging/phonedeck.spec
 cp -v "$work"/RPMS/x86_64/*.rpm artifacts/

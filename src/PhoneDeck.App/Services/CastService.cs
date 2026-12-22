@@ -44,6 +44,7 @@ public sealed class CastService
             {
                 if (_player is { } player) player.IsMuted = !AppSettings.Instance.ViewerSound;
             }
+            RequestSound();
         };
     }
 
@@ -78,6 +79,8 @@ public sealed class CastService
         Task stopping;
         lock (_gate) stopping = _stopping;
         await stopping;
+        // Another route may have been chosen meanwhile.
+        if (AppSettings.Instance.DisplayRoute != DisplayRoute.Cast) return;
 
         int generation;
         lock (_gate)
@@ -166,6 +169,8 @@ public sealed class CastService
             var session = opened.PlaybackSession;
             _log($"cast: picture {session.NaturalVideoWidth}x{session.NaturalVideoHeight}");
             OnUiThread(() => ViewerService.Instance.SetCastVideoSize((int)session.NaturalVideoWidth, (int)session.NaturalVideoHeight));
+            // Only now: asked while the cast was still being set up, the phone's reply was empty.
+            RequestSound();
         };
         player.MediaFailed += (_, failed) => _log($"cast: playback failed: {failed.Error} {failed.ErrorMessage}");
 
@@ -184,6 +189,33 @@ public sealed class CastService
         // The phone waits for the receiver to start playing, and gives up after about half a minute.
         player.Play();
         SetStatus(new CastStatus(CastState.Connected, phone));
+    }
+
+    /// <summary>
+    /// Asks the phone to stop sending sound while Sound is off: it holds the picture back to match
+    /// the sound, and on Linux casting without it was clearly faster (Dec 2026). A phone may ignore
+    /// this. Off the caller's thread: it can block.
+    /// </summary>
+    private void RequestSound()
+    {
+        MiracastReceiverConnection? connection;
+        lock (_gate) connection = _connection;
+        if (connection is null) return;
+        _ = Task.Run(() =>
+        {
+            var mute = !AppSettings.Instance.ViewerSound;
+            try
+            {
+                var control = connection.StreamControl;
+                if (control.MuteAudio != mute)
+                {
+                    control.MuteAudio = mute;
+                    _log(mute ? "cast: asked the phone to stop sending sound" : "cast: asked the phone to send sound");
+                }
+            }
+            // The cast itself goes on without it.
+            catch (Exception ex) { _log($"cast: sound request: {ex.Message}"); }
+        });
     }
 
     private void OnDisconnected(MiracastReceiverSession sender, MiracastReceiverDisconnectedEventArgs args)
@@ -206,6 +238,22 @@ public sealed class CastService
             if (_session is null) return;
         }
         SetStatus(new CastStatus(CastState.Waiting));
+    }
+
+    /// <summary>
+    /// The user closed the cast's window: ends the cast on the phone too, instead of leaving it
+    /// casting to nothing. The receiver then starts afresh for the next cast, once the phone has
+    /// stopped trying again (about 12 s); left running, it would take that retry and reopen the window.
+    /// </summary>
+    public void EndCast()
+    {
+        lock (_gate)
+        {
+            if (_connection is null) return;
+        }
+        _log("cast: its window was closed; ending the cast");
+        _ = StopInBackground(afterDropToo: false);
+        if (AppSettings.Instance.DisplayRoute == DisplayRoute.Cast) _ = Task.Run(StartAsync);
     }
 
     /// <summary>

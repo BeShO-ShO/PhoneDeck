@@ -46,7 +46,10 @@ jobs:
         rid: [win-x64, win-arm64]
 
     steps:
+      # All of history and the tags: the apps show the version git describes.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@v4
         with:

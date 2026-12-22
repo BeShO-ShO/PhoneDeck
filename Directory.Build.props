@@ -1,0 +1,27 @@
+<Project>
+
+  <!-- The version the apps show. release.yml and linux/build-rpm.sh pass PhoneDeckVersion; any
+       other build in a git checkout asks git (the last v* tag, plus the commits since and the
+       commit if it isn't tagged). Without either, the apps say it is a development build. -->
+  <PropertyGroup>
+    <!-- The SDK would otherwise append the full commit hash to it. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <Target Name="PhoneDeckVersion" BeforeTargets="GetAssemblyVersion">
+    <!-- IgnoreExitCode: no git, no tags or no repository just means no version. -->
+    <Exec Condition="'$(PhoneDeckVersion)' == ''"
+          Command="git describe --tags --match &quot;v[0-9]*&quot; --dirty"
+          WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" EchoOff="true"
+          StandardOutputImportance="low" StandardErrorImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_PhoneDeckGitVersion" />
+      <Output TaskParameter="ExitCode" PropertyName="_PhoneDeckGitExit" />
+    </Exec>
+    <PropertyGroup>
+      <PhoneDeckVersion Condition="'$(PhoneDeckVersion)' == '' and '$(_PhoneDeckGitExit)' == '0'">$(_PhoneDeckGitVersion)</PhoneDeckVersion>
+      <InformationalVersion Condition="'$(PhoneDeckVersion)' != ''">$(PhoneDeckVersion)</InformationalVersion>
+    </PropertyGroup>
+  </Target>
+
+</Project>

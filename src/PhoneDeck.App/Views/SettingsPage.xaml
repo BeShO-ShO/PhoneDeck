@@ -67,6 +67,20 @@
       </StackPanel>
     </ui:Card>
 
+    <!-- While the phone has control -->
+    <ui:TextBlock Text="While the phone has control" FontTypography="Subtitle" Margin="0,0,0,8" />
+    <ui:Card Margin="0,0,0,20" Padding="16,12,16,16">
+      <StackPanel>
+        <CheckBox Content="Ctrl+Alt+V types this PC's copied text on the phone" Margin="0,0,0,2"
+                  IsChecked="{Binding PasteShortcut, Mode=TwoWay}" />
+        <ui:TextBlock FontTypography="Caption" TextWrapping="Wrap" Margin="28,0,0,8"
+                      Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                      Text="Click a text field on the phone first. Emoji and accented letters are left out, and the phone's keyboard layout must be English (US). Any key or click stops it." />
+        <CheckBox Content="The mouse's back button goes back on the phone"
+                  IsChecked="{Binding SideButtonIsBack, Mode=TwoWay}" />
+      </StackPanel>
+    </ui:Card>
+
     <!-- Capture device -->
     <ui:TextBlock Text="Capture device" FontTypography="Subtitle" Margin="0,0,0,8" />
     <ui:Card Margin="0,0,0,20" Padding="16,12,16,16">
@@ -190,6 +204,10 @@
       </ui:CardControl.Header>
       <ui:Button Content="Exit" Click="OnExit" />
     </ui:CardControl>
+
+    <ui:TextBlock x:Name="VersionText" FontTypography="Caption" Margin="0,16,0,0"
+                  HorizontalAlignment="Center"
+                  Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
 
   </StackPanel>
 </Page>

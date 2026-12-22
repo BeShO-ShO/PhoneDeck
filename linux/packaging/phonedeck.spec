@@ -1,6 +1,7 @@
 # Built by linux/build-rpm.sh, which sets app_version. NuGet packages are downloaded during the
 # build, so this doesn't build in mock or Koji.
 %{!?app_version: %global app_version 0}
+%{!?app_shown: %global app_shown %{app_version}}
 %global id io.github.beshosho.PhoneDeck
 %global lib %{_libdir}/phonedeck
 # .NET's files have no debug information rpm can split off, and its launchers must not be stripped.
@@ -77,7 +78,8 @@ PhoneDeck is based on windows-ble-hid by Abhishek Raj.
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_HOME=$PWD/.dotnet-home
 for project in PhoneDeck.Linux.Service PhoneDeck.Linux.App; do
   dotnet publish src/$project -c Release -r linux-x64 --self-contained false \
-    -p:PublishReadyToRun=true -p:DebugType=none -o out --verbosity quiet
+    -p:PublishReadyToRun=true -p:DebugType=none -p:PhoneDeckVersion=%{app_shown} \
+    -o out --verbosity quiet
 done
 
 %install

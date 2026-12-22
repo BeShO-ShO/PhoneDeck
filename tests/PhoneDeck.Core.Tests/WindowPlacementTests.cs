@@ -39,4 +39,33 @@ public class WindowPlacementTests
         var gone = new WindowPlacement(-1500, 50, 800, 600);
         Assert.False(gone.TitleIsOnScreen((x, _) => x >= 0));
     }
+
+    // An external 1080p screen at 100% above a Surface at 150%, with the main window as WPF centred it.
+    private static readonly WindowPlacement External = new(-500, -1080, 1920, 1032);
+
+    [Fact]
+    public void A_window_opened_above_the_screen_is_centred_on_it() =>
+        Assert.Equal(new WindowPlacement(192, -944, 536, 760),
+            new WindowPlacement(40, -1134, 536, 760).BroughtInto(External));
+
+    [Theory]
+    [InlineData(192, -944)]
+    [InlineData(-500, -1080)]
+    [InlineData(-900, -900)] // partly off the left
+    [InlineData(192, -400)] // partly off the bottom
+    public void A_window_within_reach_is_left_alone(int left, int top) =>
+        Assert.Null(new WindowPlacement(left, top, 536, 760).BroughtInto(External));
+
+    [Theory]
+    [InlineData(-1000, -900)]
+    [InlineData(1400, -900)]
+    [InlineData(192, -60)]
+    public void A_window_out_of_reach_is_brought_back(int left, int top) =>
+        Assert.Equal(new WindowPlacement(192, -944, 536, 760),
+            new WindowPlacement(left, top, 536, 760).BroughtInto(External));
+
+    [Fact]
+    public void A_window_larger_than_the_screen_is_made_to_fit() =>
+        Assert.Equal(new WindowPlacement(0, 0, 500, 700),
+            new WindowPlacement(-18, -30, 536, 760).BroughtInto(new WindowPlacement(0, 0, 500, 700)));
 }
