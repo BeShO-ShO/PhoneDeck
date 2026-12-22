@@ -110,7 +110,9 @@ phone, whose screen is shown on the PC through a USB capture device. It is a der
 - v1.10.0 is the latest release and changes only Linux. Windows code is the same as v1.9.0, so a PC on
   v1.9.0 needs no update.
 - Linux now asks the phone for a 15 ms Bluetooth link, as Windows does (`linux/fast-link`). Left
-  alone, a Galaxy phone settles at about 47 ms.
+  alone, a Galaxy phone settles at about 47 ms. v1.10.0's Linux package lost the helper's
+  `cap_net_raw` (it was listed twice in the spec); v1.10.1 fixes that, and `build-rpm.sh` now
+  fails without it.
 - The wireless cast on Windows has about twice the delay of Linux (about 430 ms against 215 ms). It
   is added on the Windows receiving side, not by the mouse or Bluetooth. Playing the cast faster and
   asking for no sound didn't help, and Windows refused every Wi-Fi Display announcement from an app of
