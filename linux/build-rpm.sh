@@ -30,3 +30,8 @@ git archive --format=tar.gz --prefix=phonedeck/ -o "$work/SOURCES/phonedeck.tar.
 rpmbuild -bb --define "_topdir $work" --define "app_version $version" --define "app_shown $shown" \
   linux/packaging/phonedeck.spec
 cp -v "$work"/RPMS/x86_64/*.rpm artifacts/
+# Without its permission the helper can't ask the phone for a faster rate (v1.10.0).
+for rpm in "$work"/RPMS/x86_64/*.rpm; do
+  rpm -qp --filecaps "$rpm" | grep -q 'phonedeck-fast-link[[:space:]]*cap_net_raw=ep' \
+    || { echo "$rpm: phonedeck-fast-link lacks cap_net_raw" >&2; exit 1; }
+done

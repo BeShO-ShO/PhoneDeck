@@ -93,6 +93,9 @@ mkdir -p %{buildroot}%{lib} %{buildroot}%{_bindir}
 cp -a out/. %{buildroot}%{lib}/
 find %{buildroot}%{lib} -type f -exec chmod 644 {} +
 chmod 755 %{buildroot}%{lib}/phonedeck %{buildroot}%{lib}/phonedeck-service %{buildroot}%{lib}/phonedeck-fast-link
+# Everything in the folder but the fast-link helper, which the file list names once, with its permission:
+# listed twice, which of the two counts isn't fixed, and v1.10.0 lost the permission that way.
+find %{buildroot}%{lib} -mindepth 1 -maxdepth 1 ! -name phonedeck-fast-link | sed "s|^%{buildroot}||" > lib.files
 ln -s ../%{_lib}/phonedeck/phonedeck %{buildroot}%{_bindir}/phonedeck
 ln -s ../%{_lib}/phonedeck/phonedeck-service %{buildroot}%{_bindir}/phonedeck-service
 cd linux/packaging
@@ -133,12 +136,12 @@ systemctl daemon-reload >/dev/null 2>&1 || :
 # After an update, "(deleted)" marks a service that still runs the old program.
 %{running_services *deleted? try-restart}
 
-%files
+%files -f lib.files
 %license LICENSE linux/packaging/THIRD-PARTY-NOTICES
 %doc linux/README.md
 %{_bindir}/phonedeck
 %{_bindir}/phonedeck-service
-%{lib}/
+%dir %{lib}
 # Asking the phone for a faster rate is a raw Bluetooth command. The program takes no input.
 %caps(cap_net_raw=ep) %{lib}/phonedeck-fast-link
 %{_userunitdir}/phonedeck.service
