@@ -197,7 +197,7 @@ which degrades quietly rather than failing.
 The bookkeeping lives in `HostLockState`, deliberately separate from the GATT plumbing so
 the rules are testable without a Bluetooth stack.
 
-## Keys are resolved physically
+## Keypad keys are resolved physically
 
 Windows applies the local Num Lock before the hook sees the key: with Num Lock off, keypad 1
 arrives as `VK_END`. A real keyboard has no Num Lock state of its own — it reports the
@@ -217,14 +217,9 @@ by that flag:
 | `0x53` | Keypad . | Delete |
 | `0x1C` | Enter | Keypad Enter |
 
-Every other key goes by scan code too. Windows has already applied its own keyboard layout to the
-virtual key, and the phone applies its layout to what it receives, so sending the virtual key
-translated German, French or UK input twice. The virtual-key map remains the fallback for unknown
-scan codes and for injected input, which can arrive with none.
-
-On layouts with AltGr, Windows puts a made-up Left Control (scan code `0x21D`) before Right Alt.
-`InputCapture` keeps it out of reports and hotkeys, so the host gets Right Alt alone and AltGr+Q
-isn't Ctrl+Alt+Q.
+Num Lock itself, and the keypad operators, are unambiguous by virtual key and stay in the
+virtual-key map. The virtual-key map also remains the fallback for injected input, which can
+arrive with no scan code.
 
 ## Android provider-restart reconnect root cause
 
