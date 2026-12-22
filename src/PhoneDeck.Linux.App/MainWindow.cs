@@ -168,6 +168,14 @@ internal sealed class MainWindow
         advanced.Title = "Advanced";
         advanced.Add(Number("Time between reports (ms)", "Raise it if the pointer stutters or trails", 5, 100, _settings.ReportIntervalMs, value => Change(_settings with { ReportIntervalMs = (int)value })));
         page.Add(advanced);
+
+        var about = Adw.PreferencesGroup.New();
+        var version = Gtk.Label.New($"PhoneDeck {AppVersion.Current}");
+        version.Selectable = true;
+        version.AddCssClass("dim-label");
+        version.AddCssClass("caption");
+        about.Add(version);
+        page.Add(about);
         return page;
     }
 
